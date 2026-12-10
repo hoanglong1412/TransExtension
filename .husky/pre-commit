@@ -1,0 +1,34 @@
+#!/usr/bin/env sh
+# lint-staged lints only the staged files, using the "lint-staged" config in package.json
+# (currently: markdownlint-cli2 on *.md). If lint fails, the commit is aborted.
+# The first output line is a short error summary, because git clients such as VS Code
+# show only that line in their error dialog; full details follow below it.
+
+# husky runs hooks with `sh -e`, so failing commands must not end the script early.
+status=0
+output=$(npx lint-staged --quiet 2>&1) || status=$?
+
+if [ $status -ne 0 ]; then
+  errors=$(printf '%s\n' "$output" | grep -E '^[^ ]+:[0-9]+(:[0-9]+)? error ' || true)
+  {
+    if [ -n "$errors" ]; then
+      # Summary line, e.g. "Commit blocked (2 lint errors): README.md:1 MD022, README.md:6 MD013."
+      printf '%s\n' "$errors" | awk -v max=3 '
+        {
+          split($1, loc, ":"); split($3, rule, "/")
+          if (NR <= max) list = list (NR > 1 ? ", " : "") loc[1] ":" loc[2] " " rule[1]
+        }
+        END {
+          more = (NR > max) ? ", and " (NR - max) " more" : ""
+          printf "Commit blocked (%d lint error%s): %s%s. See Git output for details.\n", NR, (NR > 1 ? "s" : ""), list, more
+        }'
+      printf '%s\n' "$errors"
+    else
+      # Not a lint error (e.g. lint-staged itself failed): show the full output.
+      echo "Commit blocked: lint-staged failed. See Git output for details."
+      printf '%s\n' "$output"
+    fi
+    echo "Check all files: npm run lint:md"
+  } >&2
+  exit 1
+fi

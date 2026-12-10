@@ -1,3 +1,6 @@
 # Local/personal files
 *.local
 *.local.*
+
+# Dependencies
+node_modules/
