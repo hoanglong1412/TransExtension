@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal: add-selection-translate-popup</title>
+<style>
+  /* ===== spec-visualize base CSS ===== */
+  :root {
+    --bg: #f6f7fb; --surface: #ffffff; --surface-2: #f0f2f8;
+    --text: #1b1f2a; --muted: #5b6475; --line: #dfe3ec;
+    --accent: #3a5bdc; --accent-soft: #e6ebff;
+    --ok: #1f8a5b; --ok-soft: #e1f4ea;
+    --warn: #b7791f; --warn-soft: #fbf0dc;
+    --bad: #c2413b; --bad-soft: #fbe5e3;
+    --select: #b9cbff;
+    --shadow: 0 8px 28px rgba(27, 31, 42, .10);
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12141b; --surface: #1b1e28; --surface-2: #232736;
+      --text: #e8eaf1; --muted: #9aa2b5; --line: #2f3446;
+      --accent: #7f9bff; --accent-soft: #263055;
+      --ok: #5ad19a; --ok-soft: #1d3a2e;
+      --warn: #e7b35c; --warn-soft: #3d3220;
+      --bad: #f08a84; --bad-soft: #43262a;
+      --select: #3b4f8f;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; overflow-x: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+  }
+  code, kbd { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; }
+  code { background: var(--surface-2); padding: .1em .35em; border-radius: 5px; }
+  kbd {
+    display: inline-block; min-width: 28px; text-align: center;
+    padding: 4px 8px; border-radius: 7px; background: var(--surface);
+    border: 1px solid var(--line); border-bottom-width: 3px; font-size: .8rem;
+  }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--text); padding: 7px 14px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* top bar + confirm progress */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner { max-width: 980px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 16px; }
+  .topbar .name { font-weight: 600; font-size: .95rem; white-space: nowrap; }
+  .progress { flex: 1; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .progress > span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .5s ease; }
+  .progress-label { font-size: .85rem; color: var(--muted); white-space: nowrap; }
+  .topbar a.jump { font-size: .85rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
+  @media (max-width: 640px) { .topbar a.jump, .topbar .name { display: none; } }
+
+  main { max-width: 980px; margin: 0 auto; padding: 24px 20px 80px; }
+
+  /* hero + sections */
+  .hero { padding: 36px 0 12px; }
+  .badge {
+    display: inline-block; font-size: .78rem; font-weight: 600; letter-spacing: .02em;
+    padding: 4px 10px; border-radius: 99px; background: var(--warn-soft); color: var(--warn);
+  }
+  h1 { font-size: 2.1rem; line-height: 1.25; margin: 14px 0 8px; }
+  .lead { font-size: 1.12rem; color: var(--muted); max-width: 720px; margin: 0; }
+  section {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 28px; margin: 28px 0;
+  }
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  h2 { margin: 0 0 4px; font-size: 1.4rem; }
+  .eyebrow { font-size: .78rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+
+  /* layout + cards */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  .card { background: var(--surface-2); border-radius: 12px; padding: 18px; border: 1px solid var(--line); }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); }
+  .icon { font-size: 1.6rem; line-height: 1; margin-bottom: 8px; display: block; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; padding: 4px 10px;
+    border-radius: 99px; background: var(--surface); border: 1px solid var(--line);
+  }
+  .chip.bad { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+  .chip.good { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .steps-mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .arrow { font-size: 1.8rem; color: var(--accent); animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(6px); } }
+  .ba { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; }
+  @media (max-width: 760px) { .ba { grid-template-columns: 1fr; } .ba .arrow { transform: rotate(90deg); justify-self: center; } }
+
+  /* browser mock-up */
+  .browser { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+  .browser-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .tabs { display: flex; gap: 4px; margin-left: 10px; }
+  .tab {
+    font-size: .74rem; padding: 3px 10px; border-radius: 7px 7px 0 0;
+    background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-bottom: none;
+  }
+  .tab.bg { transition: opacity .4s ease; }
+  .browser-body { position: relative; padding: 26px 26px 120px; min-height: 280px; font-size: .98rem; }
+  .page-text { margin: 0 0 10px; color: var(--muted); }
+
+  /* numbered steps that light up with a stepper */
+  .flow-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  .flow-steps li {
+    counter-increment: s; position: relative; padding: 10px 12px 10px 48px; margin-bottom: 8px; cursor: pointer;
+    border-radius: 10px; border: 1px solid transparent; transition: background .3s ease, border-color .3s ease;
+  }
+  .flow-steps li::before {
+    content: counter(s); position: absolute; left: 12px; top: 10px; width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: .85rem;
+    transition: background .3s ease, color .3s ease;
+  }
+  .flow-steps li.active { background: var(--accent-soft); border-color: var(--accent); }
+  .flow-steps li.active::before { background: var(--accent); color: #fff; }
+  .flow-steps li b { display: block; }
+  .flow-steps li span { color: var(--muted); font-size: .92rem; }
+
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* state boxes + transition rows */
+  .states { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .states { grid-template-columns: 1fr 1fr; } }
+  .state {
+    border: 2px solid var(--line); border-radius: 12px; padding: 14px; text-align: center; background: var(--surface-2);
+    transition: border-color .35s ease, transform .35s ease, background .35s ease;
+  }
+  .state h4 { margin: 0; font-size: 1rem; }
+  .state small { color: var(--muted); }
+  .state .mini {
+    margin: 10px auto 0; max-width: 160px; font-size: .82rem; text-align: left;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+  }
+  .state.lit { border-color: var(--accent); transform: translateY(-4px); background: var(--accent-soft); }
+  .state.lit.err { border-color: var(--bad); background: var(--bad-soft); }
+  .state.lit.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .mini-btn { display: inline-block; margin-top: 4px; font-size: .75rem; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); }
+  .transitions { margin-top: 18px; display: grid; gap: 8px; }
+  .tr {
+    display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; padding: 8px 12px;
+    border-radius: 10px; background: var(--surface-2); font-size: .94rem; transition: background .3s ease, box-shadow .3s ease;
+  }
+  @media (max-width: 760px) { .tr { grid-template-columns: 1fr; } }
+  .tr .when { font-weight: 600; }
+  .tr.lit { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+
+  /* countdown ring */
+  .timer { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+  .timer svg { flex: none; }
+  .timer .ring-bg { stroke: var(--surface-2); }
+  .timer .ring { stroke: var(--warn); stroke-linecap: round; transition: stroke-dashoffset .1s linear; }
+
+  /* lanes: parts that pass data to each other */
+  .lanes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .lanes { grid-template-columns: 1fr; } }
+  .lane { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--surface-2); min-height: 140px; }
+  .lane h4 { margin: 0 0 6px; font-size: .98rem; }
+  .lane p { margin: 0; font-size: .9rem; color: var(--muted); }
+
+  /* in / out of scope */
+  .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .scope { grid-template-columns: 1fr; } }
+  .scope ul { margin: 0; padding-left: 0; list-style: none; }
+  .scope li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+  .scope li:last-child { border-bottom: none; }
+  .scope .in li::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  .scope .out li { color: var(--muted); }
+  .scope .out li::before { content: "✕ "; color: var(--bad); font-weight: 700; }
+
+  /* label / description rows (impact, risks, decisions) */
+  .impact-list { display: grid; gap: 10px; }
+  .impact-item { display: grid; grid-template-columns: 180px 1fr; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); }
+  @media (max-width: 760px) { .impact-item { grid-template-columns: 1fr; } }
+  .impact-item b { font-size: .95rem; }
+  .impact-item span { color: var(--muted); font-size: .94rem; }
+  .risk { border-left: 4px solid var(--warn); }
+
+  /* manual controls for step animations */
+  .stepper, .timeline {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; padding: 8px 10px;
+    border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line);
+  }
+  .stepper button, .timeline button { padding: 4px 10px; font-size: .84rem; }
+  .stepper .play, .timeline .play { min-width: 96px; }
+  .stepper .dots { display: inline-flex; gap: 6px; margin: 0 4px; }
+  .stepper .dots button { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: none; background: var(--line); }
+  .stepper .dots button.on { background: var(--accent); }
+  .stepper .label, .timeline .label { font-size: .86rem; color: var(--muted); flex: 1 1 220px; }
+  .timeline input[type=range] { flex: 1 1 140px; accent-color: var(--accent); }
+
+  /* confirm boxes */
+  .confirm {
+    margin-top: 22px; border: 2px dashed var(--line); border-radius: 12px; padding: 14px 16px;
+    background: var(--surface); transition: border-color .3s ease, background .3s ease;
+  }
+  .confirm.ok { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
+  .confirm.edit { border-style: solid; border-color: var(--warn); background: var(--warn-soft); }
+  .confirm .q { font-weight: 600; margin-bottom: 8px; }
+  .confirm .q small { display: block; font-weight: 400; color: var(--muted); }
+  .confirm .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .confirm .opts button.sel-ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .confirm .opts button.sel-edit { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .confirm textarea {
+    width: 100%; margin-top: 10px; min-height: 64px; font: inherit; font-size: .94rem; display: none;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 8px 10px;
+  }
+  .confirm.edit textarea, .confirm.has-note textarea { display: block; }
+  .confirm .note-toggle { font-size: .85rem; color: var(--accent); background: none; border: none; padding: 7px 4px; }
+
+  /* summary + export */
+  #sv-summary .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+  #sv-summary .row:last-child { border-bottom: none; }
+  .st { font-size: .8rem; font-weight: 600; padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
+  .st.ok { background: var(--ok-soft); color: var(--ok); }
+  .st.edit { background: var(--warn-soft); color: var(--warn); }
+  .st.none { background: var(--surface-2); color: var(--muted); }
+  #sv-export {
+    width: 100%; min-height: 160px; margin-top: 12px; font-family: ui-monospace, Consolas, monospace; font-size: .85rem;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); padding: 10px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .toast { font-size: .88rem; color: var(--ok); align-self: center; opacity: 0; transition: opacity .3s ease; }
+  .toast.on { opacity: 1; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 30px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+<style>
+  /* ===== page CSS ===== */
+  /* usage demo */
+  .demo-wrap { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 860px) { .demo-wrap { grid-template-columns: 1fr; } }
+  .sel { position: relative; border-radius: 3px; transition: background .4s ease; }
+  .sel.on { background: var(--select); color: var(--text); }
+  .keys { position: absolute; right: 18px; bottom: 16px; display: flex; gap: 5px; opacity: 0; transition: opacity .3s ease; }
+  .keys.on { opacity: 1; }
+  .keys.press kbd { transform: translateY(2px); border-bottom-width: 1px; transition: transform .1s ease; }
+  .popup {
+    position: absolute; left: 0; top: 0; min-width: 200px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 10px 12px; font-size: .92rem;
+    opacity: 0; transform: translateY(-6px); transition: opacity .25s ease, transform .25s ease; pointer-events: none;
+  }
+  .popup.on { opacity: 1; transform: none; }
+  .popup .loading { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .popup .result { display: none; }
+  .popup.done .loading { display: none; }
+  .popup.done .result { display: block; animation: fadeIn .35s ease; }
+  .width-guide { position: absolute; height: 1px; border-top: 1px dashed var(--accent); opacity: 0; transition: opacity .3s ease; }
+  .width-guide.on { opacity: .9; }
+  .width-guide::before, .width-guide::after { content: ""; position: absolute; top: -5px; width: 1px; height: 9px; background: var(--accent); }
+  .width-guide::before { left: 0; }
+  .width-guide::after { right: 0; }
+
+  /* newest selection wins */
+  .race { margin-top: 18px; border: 1px dashed var(--line); border-radius: 12px; padding: 16px; }
+  .race-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: .92rem; }
+  .race-bar { flex: 1; height: 10px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .race-bar span { display: block; height: 100%; width: 0; border-radius: 99px; }
+  .race-row.old .race-bar span { background: var(--muted); }
+  .race-row.new .race-bar span { background: var(--ok); }
+  .race-tag { width: 120px; font-size: .82rem; color: var(--muted); text-align: right; }
+  .race-row.old.dropped .race-tag { color: var(--bad); }
+  .race-row.new.shown .race-tag { color: var(--ok); }
+
+  /* text travelling between tabs */
+  .packet-track { position: relative; height: 34px; margin: 14px 0 4px; }
+  .packet-track::before { content: ""; position: absolute; left: 4%; right: 4%; top: 16px; border-top: 2px dashed var(--line); }
+  .packet {
+    position: absolute; top: 6px; left: 4%; padding: 2px 10px; border-radius: 99px;
+    font-size: .76rem; background: var(--accent); color: #fff; white-space: nowrap;
+    opacity: 0; transition: left 1.6s ease-in-out, opacity .3s ease;
+  }
+  .packet.back { background: var(--ok); }
+
+  /* languages + replaceable translation methods */
+  .lang { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 20px 0 6px; flex-wrap: wrap; }
+  .lang .pill { padding: 8px 16px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 600; }
+  .plug { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .plug .slot { padding: 10px 14px; border-radius: 10px; border: 2px solid var(--ok); background: var(--ok-soft); font-size: .9rem; }
+  .plug .slot.later { border-style: dashed; border-color: var(--line); background: transparent; color: var(--muted); }
+</style>
+</head>
+<body data-change="add-selection-translate-popup" data-artifact="propose" data-source="openspec/changes/add-selection-translate-popup/proposal.md">
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <span class="name" id="sv-name"></span>
+    <div class="progress" aria-hidden="true"><span id="sv-progress-bar"></span></div>
+    <span class="progress-label" id="sv-progress-label"></span>
+    <a class="jump" href="#sv-confirm-all">Tới phần xác nhận ↓</a>
+  </div>
+</div>
+
+<main>
+  <!-- ================= HERO ================= -->
+  <div class="hero">
+    <span class="badge">Bản nháp · chờ bạn xác nhận</span>
+    <h1>Bôi đen, bấm phím tắt, đọc bản dịch ngay trên trang</h1>
+    <p class="lead">Đề xuất một extension cho Chrome và Edge: dịch đoạn text bạn đang chọn và hiện bản dịch trong một popup ngay dưới đoạn đó.</p>
+  </div>
+
+  <!-- ================= WHY ================= -->
+  <section class="reveal" id="why">
+    <div class="eyebrow">1 · Vì sao</div>
+    <h2>Bỏ bước chuyển qua lại giữa các tab</h2>
+    <p class="sub">Đọc trang tiếng nước ngoài hiện nay tốn nhiều bước. Extension này rút lại còn hai bước.</p>
+
+    <div class="ba">
+      <div class="card">
+        <span class="icon">😩</span>
+        <h3>Hiện tại</h3>
+        <p>Copy đoạn text, chuyển sang tab dịch, dán, đọc, rồi quay lại trang.</p>
+        <div class="steps-mini">
+          <span class="chip bad">Copy</span><span class="chip bad">Đổi tab</span><span class="chip bad">Dán</span><span class="chip bad">Đọc</span><span class="chip bad">Quay lại</span>
+        </div>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="card">
+        <span class="icon">⚡</span>
+        <h3>Với extension</h3>
+        <p>Dịch đoạn đang chọn ngay tại chỗ, bằng một phím tắt.</p>
+        <div class="steps-mini">
+          <span class="chip good">Bôi đen</span><span class="chip good">Bấm phím tắt</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="confirm" data-id="why" data-label="Vì sao làm extension này">
+      <div class="q">Lý do làm extension này đã đúng ý bạn chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= FLOW ================= -->
+  <section class="reveal" id="flow">
+    <div class="eyebrow">2 · Cách dùng</div>
+    <h2>Popup hiện ngay, rồi bản dịch thay vào</h2>
+    <p class="sub">Xem mô phỏng trình duyệt. Dùng bộ điều khiển bên dưới để tự chạy hoặc đi từng bước; bấm vào một bước trong danh sách để nhảy tới bước đó.</p>
+
+    <div class="demo-wrap">
+      <div>
+        <div class="browser" aria-label="Mô phỏng trình duyệt">
+          <div class="browser-bar">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <div class="tabs">
+              <span class="tab">Trang bạn đang đọc</span>
+              <span class="tab bg" id="bgTab" style="opacity:0">Google Translate</span>
+            </div>
+          </div>
+          <div class="browser-body" id="demoBody">
+            <div class="keys" id="keys"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd></div>
+            <p class="page-text">Browser extensions run small scripts on the pages you visit.</p>
+            <p class="page-text"><span class="sel" id="sel">The quick brown fox jumps over the lazy dog.</span> It is a classic pangram used for typing practice.</p>
+            <div class="width-guide" id="guide"></div>
+            <div class="popup" id="popup">
+              <div class="loading"><span class="spinner"></span><span>Translating...</span></div>
+              <div class="result">Con cáo nâu nhanh nhẹn nhảy qua con chó lười.</div>
+            </div>
+          </div>
+        </div>
+        <div id="demoCtl"></div>
+      </div>
+
+      <ol class="flow-steps" id="flowSteps">
+        <li data-step="0"><b>Bôi đen một đoạn text</b><span>Trên bất kỳ trang web nào.</span></li>
+        <li data-step="1"><b>Bấm phím tắt</b><span>Mặc định <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>, đổi được trong phần cài đặt phím tắt extension của trình duyệt.</span></li>
+        <li data-step="2"><b>Popup hiện ngay, đang dịch</b><span>Nằm ngay dưới đoạn chọn, hiện chữ "Translating...". Rộng bằng đoạn chọn, có độ rộng tối thiểu để không quá hẹp.</span></li>
+        <li data-step="3"><b>Bản dịch thay vào</b><span>Khi có bản dịch, nó thay cho trạng thái đang dịch.</span></li>
+      </ol>
+    </div>
+
+    <div class="grid-3" style="margin-top:20px">
+      <div class="card"><span class="icon">🖱️</span><h3>Đóng popup</h3><p>Click ra ngoài popup, hoặc bấm <kbd>Esc</kbd>.</p></div>
+      <div class="card"><span class="icon">🚫</span><h3>Không chọn gì</h3><p>Bấm phím tắt khi chưa bôi đen text thì không có gì xảy ra.</p></div>
+      <div class="card"><span class="icon">🔤</span><h3>Chữ trên extension</h3><p>Mọi chữ extension hiển thị đều bằng tiếng Anh, ví dụ "Translating...".</p></div>
+    </div>
+
+    <div class="confirm" data-id="shortcut" data-label="Phím tắt mặc định Alt+Shift+T">
+      <div class="q">Phím tắt mặc định <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> được chứ?<small>Người dùng vẫn đổi được trong cài đặt phím tắt của trình duyệt.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Muốn dùng phím tắt khác? Ghi ở đây..."></textarea>
+    </div>
+
+    <div class="confirm" data-id="popup-min-width" data-label="Chiều rộng tối thiểu của popup (chưa chốt số)">
+      <div class="q">Popup có chiều rộng tối thiểu, nhưng proposal chưa ghi con số. Bạn chọn số nào?<small>Mô phỏng trên trang đang dùng 200px tạm thời.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Ví dụ: số pixel bạn muốn..."></textarea>
+    </div>
+
+    <div class="confirm" data-id="flow" data-label="Cách dùng và vị trí, kích thước popup">
+      <div class="q">Cách dùng, vị trí và kích thước popup đã đúng chưa?<small>Popup dưới đoạn chọn, rộng bằng đoạn chọn có độ rộng tối thiểu; đóng bằng click ngoài hoặc Esc; không chọn gì thì không làm gì; chữ tiếng Anh.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= STATES ================= -->
+  <section class="reveal" id="states">
+    <div class="eyebrow">3 · Trạng thái popup</div>
+    <h2>Popup đi qua những trạng thái nào</h2>
+    <p class="sub">Ô và dòng đang sáng là trạng thái và sự kiện ở bước hiện tại. Dùng bộ điều khiển để tự chạy hoặc đi từng bước.</p>
+
+    <div class="states" id="stateBoxes">
+      <div class="state" data-s="hidden"><h4>Ẩn</h4><small>Chưa có gì</small></div>
+      <div class="state" data-s="loading"><h4>Đang dịch</h4><small>Hiện ngay khi bấm phím</small>
+        <div class="mini"><span class="spinner" style="display:inline-block;vertical-align:-2px"></span> Translating...</div></div>
+      <div class="state ok" data-s="result"><h4>Có bản dịch</h4><small>Bản dịch thay vào</small>
+        <div class="mini">Con cáo nâu nhanh nhẹn...</div></div>
+      <div class="state err" data-s="error"><h4>Lỗi</h4><small>Lý do ngắn + nút thử lại</small>
+        <div class="mini">Translation timed out.<br><span class="mini-btn">Retry</span></div></div>
+    </div>
+
+    <div class="transitions">
+      <div class="tr"><span class="when">Bấm phím tắt</span><span>Ẩn → <b>Đang dịch</b></span></div>
+      <div class="tr"><span class="when">Bản dịch về</span><span>Đang dịch → <b>Có bản dịch</b></span></div>
+      <div class="tr"><span class="when">Quá 10 giây, hoặc không mở được trang dịch</span><span>Đang dịch → <b>Lỗi</b> (hiện lý do ngắn và nút Retry)</span></div>
+      <div class="tr"><span class="when">Bấm Retry</span><span>Lỗi → <b>Đang dịch</b></span></div>
+      <div class="tr"><span class="when">Click ra ngoài / Esc</span><span>Bất kỳ trạng thái nào → <b>Ẩn</b></span></div>
+    </div>
+    <div id="statesCtl"></div>
+
+    <div class="grid-2" style="margin-top:6px">
+      <div>
+      <div class="timer">
+        <svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true">
+          <circle class="ring-bg" cx="38" cy="38" r="32" fill="none" stroke-width="7"/>
+          <circle class="ring" id="ring" cx="38" cy="38" r="32" fill="none" stroke-width="7"
+                  stroke-dasharray="201" stroke-dashoffset="0" transform="rotate(-90 38 38)"/>
+          <text x="38" y="44" text-anchor="middle" font-size="17" font-weight="600" fill="currentColor" id="ringText">10s</text>
+        </svg>
+        <div><b>Giới hạn 10 giây</b><br><span style="color:var(--muted)">Chưa có bản dịch sau 10 giây thì popup chuyển sang báo lỗi.</span></div>
+      </div>
+      <div class="timeline" id="timerCtl">
+        <button type="button" class="play" id="timerPlay"></button>
+        <button type="button" id="timerReset" title="Về 0 giây">↺</button>
+        <input type="range" id="timerRange" min="0" max="12" step="0.1" value="0" aria-label="Thời gian đã chờ">
+        <span class="label" id="timerLabel" aria-live="polite"></span>
+      </div>
+      </div>
+
+      <div class="race" id="race">
+        <b>Bấm phím tắt lần nữa với đoạn khác khi đang dịch</b>
+        <div class="race-row old" id="raceOld"><span>Đoạn cũ</span><div class="race-bar"><span></span></div><span class="race-tag">đang dịch...</span></div>
+        <div class="race-row new" id="raceNew"><span>Đoạn mới</span><div class="race-bar"><span></span></div><span class="race-tag">chờ</span></div>
+        <small style="color:var(--muted)">Popup chuyển sang đoạn mới; kết quả của đoạn cũ bị bỏ.</small>
+        <div id="raceCtl"></div>
+      </div>
+    </div>
+
+    <div class="confirm" data-id="states" data-label="Trạng thái popup, giới hạn 10 giây, thay đoạn đang dịch">
+      <div class="q">Các trạng thái, giới hạn 10 giây và cách thay đoạn đang dịch đã đúng chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= PROVIDER ================= -->
+  <section class="reveal" id="provider">
+    <div class="eyebrow">4 · Bản dịch lấy từ đâu</div>
+    <h2>Từ trang Google Translate, trong một tab chạy nền</h2>
+    <p class="sub">Đoạn text được đưa sang trang Google Translate, bản dịch được đọc về và hiện trong popup.</p>
+
+    <div class="lanes">
+      <div class="lane"><h4>🗂️ Tab bạn đang đọc</h4><p>Nơi bạn bôi đen và nơi popup hiện ra.</p></div>
+      <div class="lane"><h4>🧩 Extension</h4><p>Nhận đoạn text, chuyển sang trang dịch, mang bản dịch về.</p></div>
+      <div class="lane"><h4>🌐 Tab Google Translate (nền)</h4><p>Trang <code>translate.google.com</code>, mở ở nền và <b>dùng lại</b> cho các lần dịch sau, không mở thêm tab mỗi lần.</p></div>
+    </div>
+    <div class="packet-track" aria-hidden="true">
+      <span class="packet">"The quick brown fox..."</span>
+      <span class="packet back">"Con cáo nâu..."</span>
+    </div>
+    <div id="packetCtl"></div>
+
+    <div class="lang" aria-label="Ngôn ngữ">
+      <span class="pill auto" id="autoLang">Tự nhận diện</span>
+      <span class="arrow" aria-hidden="true">→</span>
+      <span class="pill">🇻🇳 Tiếng Việt</span>
+    </div>
+    <p style="text-align:center;color:var(--muted);margin:0">Ngôn ngữ nguồn được tự nhận diện. Ngôn ngữ đích tạm thời là tiếng Việt.</p>
+
+    <h3 style="margin:24px 0 4px">Cách dịch thay được</h3>
+    <p style="margin:0;color:var(--muted)">Sau này có thể thêm cách dịch khác mà popup vẫn hoạt động y như cũ.</p>
+    <div class="plug">
+      <span class="slot">✓ Trang Google Translate (lần này)</span>
+      <span class="slot later">Endpoint dịch (sau này)</span>
+      <span class="slot later">API dịch (sau này)</span>
+    </div>
+
+    <div class="confirm" data-id="provider" data-label="Nguồn dịch Google Translate, tab nền dùng lại, auto → tiếng Việt">
+      <div class="q">Nguồn dịch, tab nền dùng lại, và ngôn ngữ (tự nhận diện → tiếng Việt) đã đúng chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+
+    <div class="confirm" data-id="domain-com" data-label="Dùng tên miền translate.google.com">
+      <div class="q">Dùng tên miền <code>translate.google.com</code>?<small>Proposal ghi tên miền này. Nếu muốn đổi thì ghi lại ở đây.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Tên miền muốn dùng..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= SCOPE ================= -->
+  <section class="reveal" id="scope">
+    <div class="eyebrow">5 · Phạm vi</div>
+    <h2>Lần này làm gì, không làm gì</h2>
+    <div class="scope">
+      <div class="card in">
+        <h3>Trong phạm vi</h3>
+        <ul>
+          <li>Extension cho Chrome và Edge trên máy tính (Manifest V3)</li>
+          <li>Phím tắt dịch đoạn đang chọn</li>
+          <li>Popup đang dịch → bản dịch / lỗi + Retry</li>
+          <li>Giới hạn 10 giây, thay đoạn đang dịch</li>
+          <li>Nguồn dịch: trang Google Translate trong tab nền dùng lại</li>
+          <li>Cách dịch thay được</li>
+        </ul>
+      </div>
+      <div class="card out">
+        <h3>Ngoài phạm vi</h3>
+        <ul>
+          <li>Trang cài đặt</li>
+          <li>Chọn ngôn ngữ</li>
+          <li>Lịch sử dịch</li>
+          <li>Dịch cả trang</li>
+          <li>Dịch trong trình xem PDF của trình duyệt</li>
+          <li>Nút copy</li>
+          <li>Cách dịch khác ngoài trang Google Translate</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="confirm" data-id="scope" data-label="Phạm vi và các mục ngoài phạm vi">
+      <div class="q">Danh sách trong và ngoài phạm vi đã đúng chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Muốn thêm hoặc bỏ mục nào?"></textarea>
+    </div>
+  </section>
+
+  <!-- ================= CAPABILITIES ================= -->
+  <section class="reveal" id="capabilities">
+    <div class="eyebrow">6 · Năng lực (capabilities)</div>
+    <h2>Chia thành hai năng lực, mỗi cái một file spec</h2>
+    <p class="sub">Mỗi năng lực sẽ có một spec riêng ở bước tiếp theo. Dự án chưa có spec nào nên không sửa năng lực cũ.</p>
+    <div class="grid-2">
+      <div class="card">
+        <span class="icon">🪟</span>
+        <h3><code>selection-translation</code></h3>
+        <p>Dịch đoạn đang chọn bằng phím tắt và hiện kết quả trong popup trên trang: cách kích hoạt, vị trí và kích thước popup, các trạng thái đang dịch / bản dịch / lỗi, giới hạn thời gian và thử lại, thay đoạn đang dịch, đóng popup, chữ tiếng Anh.</p>
+      </div>
+      <div class="card">
+        <span class="icon">🔌</span>
+        <h3><code>translation-provider</code></h3>
+        <p>Cách lấy bản dịch cho một đoạn text: trang Google Translate trong tab nền dùng lại, tự nhận diện ngôn ngữ nguồn và dịch sang tiếng Việt, báo lỗi khi không dịch được, và cách dịch thay được để thêm nguồn khác sau này.</p>
+      </div>
+    </div>
+
+    <div class="confirm" data-id="capabilities" data-label="Chia hai năng lực selection-translation và translation-provider">
+      <div class="q">Cách chia thành hai năng lực này hợp lý chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= IMPACT ================= -->
+  <section class="reveal" id="impact">
+    <div class="eyebrow">7 · Ảnh hưởng và rủi ro</div>
+    <h2>Những gì thay đổi, và những gì có thể trục trặc</h2>
+    <p class="sub">Cách tổ chức code và công cụ build sẽ được quyết định ở bước design.</p>
+    <div class="impact-list">
+      <div class="impact-item"><b>Code mới</b><span>Chính extension: manifest, service worker chạy nền, một content script trên các trang web (đoạn chọn và popup), một content script trên trang Google Translate (đọc bản dịch).</span></div>
+      <div class="impact-item"><b>Quyền trình duyệt</b><span>Một phím tắt, quyền truy cập tab, chạy trên mọi trang web (để hiện popup), và truy cập trang Google Translate.</span></div>
+      <div class="impact-item"><b>Phụ thuộc</b><span>Không có dịch vụ chạy riêng nào của dự án.</span></div>
+      <div class="impact-item"><b>Hệ thống bên ngoài</b><span>Trang web Google Translate, dùng qua giao diện trang chứ không qua API chính thức.</span></div>
+      <div class="impact-item risk"><b>⚠️ Rủi ro: trang đổi</b><span>Extension phụ thuộc vào cấu trúc trang Google Translate. Trang đổi thì việc dịch có thể hỏng cho tới khi extension được cập nhật.</span></div>
+      <div class="impact-item risk"><b>⚠️ Rủi ro: bị chặn</b><span>Google không cung cấp trang này cho việc dùng tự động. Dịch dày đặc có thể gặp kiểm tra "unusual traffic" hoặc captcha.</span></div>
+      <div class="impact-item risk"><b>⚠️ Tab nhìn thấy được</b><span>Tab Google Translate chạy nền vẫn hiện trên thanh tab của trình duyệt.</span></div>
+    </div>
+
+    <div class="confirm" data-id="risks" data-label="Chấp nhận các rủi ro">
+      <div class="q">Bạn chấp nhận ba rủi ro trên cho phiên bản đầu?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+
+  <section class="reveal" id="sv-confirm-all">
+    <div class="eyebrow">Tổng hợp xác nhận</div>
+    <h2>Kết quả xác nhận của bạn</h2>
+    <p class="sub">Lựa chọn được lưu trong trình duyệt này. Xác nhận xong, bấm <b>Copy kết quả</b> rồi dán vào chat với Claude để đồng bộ về file Markdown.</p>
+    <div id="sv-summary"></div>
+    <textarea id="sv-export" readonly></textarea>
+    <div class="actions">
+      <button class="primary" id="sv-copy">📋 Copy kết quả</button>
+      <button id="sv-reset">Xóa tất cả lựa chọn</button>
+      <span class="toast" id="sv-toast">Đã copy!</span>
+    </div>
+  </section>
+
+  <footer>Trang này chỉ để đọc và xác nhận. Nguồn chính thức là <code id="sv-source"></code>.</footer>
+</main>
+
+<script>
+  /* ===== spec-visualize base JS ===== */
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+  const SV_PAGE = document.body.dataset;
+
+  /* Reveal sections on scroll. */
+  (() => {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { threshold: 0.08 });
+    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+  })();
+
+  /*
+   * Step controller for any animation made of steps.
+   * steps: [{ label, ms, apply(animate) }]. Each apply() sets the WHOLE scene for its step,
+   * so a step can be shown directly (manual jump) or in sequence (autoplay).
+   * Manual controls (restart / prev / next / dots) pause autoplay; "Tự chạy" resumes from the current step.
+   */
+  function makeStepper(el, steps, { loop = true } = {}) {
+    let i = 0, playing = false, timer = null;
+    el.classList.add("stepper");
+    el.innerHTML =
+      '<button type="button" data-a="restart" title="Về bước đầu">↺</button>' +
+      '<button type="button" data-a="prev" title="Bước trước">◀ Trước</button>' +
+      '<button type="button" data-a="play" class="play"></button>' +
+      '<button type="button" data-a="next" title="Bước sau">Sau ▶</button>' +
+      '<span class="dots"></span>' +
+      '<span class="label" aria-live="polite"></span>';
+    const dots = el.querySelector(".dots");
+    const label = el.querySelector(".label");
+    const playBtn = el.querySelector(".play");
+    steps.forEach((s, n) => {
+      const d = document.createElement("button");
+      d.type = "button";
+      d.title = "Bước " + (n + 1) + ": " + s.label;
+      d.onclick = () => { pause(); go(n); };
+      dots.append(d);
+    });
+    function render() {
+      [...dots.children].forEach((d, n) => d.classList.toggle("on", n === i));
+      label.textContent = "Bước " + (i + 1) + "/" + steps.length + ": " + steps[i].label;
+      playBtn.textContent = playing ? "⏸ Dừng" : "▶ Tự chạy";
+    }
+    function go(n, animate = true) { i = n; steps[i].apply(animate); render(); }
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!playing) return;
+        if (i < steps.length - 1) go(i + 1);
+        else if (loop) go(0);
+        else { pause(); return; }
+        schedule();
+      }, steps[i].ms || 1800);
+    }
+    function play() { playing = true; render(); schedule(); }
+    function pause() { playing = false; clearTimeout(timer); render(); }
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-a]");
+      if (!b) return;
+      if (b.dataset.a === "play") { if (playing) pause(); else play(); return; }
+      pause();
+      if (b.dataset.a === "restart") go(0);
+      if (b.dataset.a === "prev") go(i > 0 ? i - 1 : steps.length - 1);
+      if (b.dataset.a === "next") go(i < steps.length - 1 ? i + 1 : 0);
+    });
+    go(0, !reduceMotion);
+    if (!reduceMotion) play();
+    return { go, pause };
+  }
+
+  /*
+   * Confirm boxes: <div class="confirm" data-id="..." data-label="..."> with .q, .opts, textarea.
+   * Choices are kept in localStorage (memory only where storage is blocked) and exported as text
+   * that /spec-visualize:sync-* reads.
+   */
+  (() => {
+    $("sv-name").textContent = SV_PAGE.change + " · " + SV_PAGE.artifact;
+    $("sv-source").textContent = SV_PAGE.source;
+    const KEY = "spec-visualize:" + SV_PAGE.change + ":" + SV_PAGE.source;
+    const store = {
+      get() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } },
+      set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* memory only */ } },
+      clear() { try { localStorage.removeItem(KEY); } catch { /* memory only */ } },
+    };
+    const saved = store.get();
+    const boxes = [...document.querySelectorAll(".confirm")];
+
+    boxes.forEach((box) => {
+      const id = box.dataset.id;
+      const opts = box.querySelector(".opts");
+      const ta = box.querySelector("textarea");
+      const okBtn = document.createElement("button");
+      okBtn.textContent = "✓ Đồng ý";
+      const editBtn = document.createElement("button");
+      editBtn.textContent = "✎ Cần sửa";
+      const noteBtn = document.createElement("button");
+      noteBtn.className = "note-toggle";
+      noteBtn.textContent = "+ Thêm ghi chú";
+      opts.append(okBtn, editBtn, noteBtn);
+
+      const st = saved[id] || { status: "", note: "" };
+      ta.value = st.note || "";
+      function paint() {
+        box.classList.toggle("ok", st.status === "ok");
+        box.classList.toggle("edit", st.status === "edit");
+        box.classList.toggle("has-note", !!st.note);
+        okBtn.classList.toggle("sel-ok", st.status === "ok");
+        editBtn.classList.toggle("sel-edit", st.status === "edit");
+        noteBtn.style.display = (st.status === "edit" || st.note) ? "none" : "";
+      }
+      function save() { saved[id] = st; store.set(saved); update(); }
+      okBtn.onclick = () => { st.status = st.status === "ok" ? "" : "ok"; paint(); save(); };
+      editBtn.onclick = () => { st.status = st.status === "edit" ? "" : "edit"; paint(); save(); if (st.status === "edit") ta.focus(); };
+      noteBtn.onclick = () => { box.classList.add("has-note"); noteBtn.style.display = "none"; ta.focus(); };
+      ta.oninput = () => { st.note = ta.value; save(); };
+      saved[id] = st;
+      paint();
+    });
+
+    function update() {
+      const total = boxes.length;
+      const done = boxes.filter((b) => (saved[b.dataset.id] || {}).status).length;
+      $("sv-progress-bar").style.width = (total ? done / total * 100 : 0) + "%";
+      $("sv-progress-label").textContent = done + "/" + total + " đã xác nhận";
+
+      const summary = $("sv-summary");
+      summary.innerHTML = "";
+      const lines = [
+        "spec-visualize confirm",
+        "change: " + SV_PAGE.change,
+        "artifact: " + SV_PAGE.artifact,
+        "source: " + SV_PAGE.source,
+        "",
+      ];
+      boxes.forEach((b) => {
+        const st = saved[b.dataset.id] || {};
+        const row = document.createElement("div");
+        row.className = "row";
+        const label = document.createElement("span");
+        label.textContent = b.dataset.label;
+        const tag = document.createElement("span");
+        tag.className = "st " + (st.status || "none");
+        tag.textContent = st.status === "ok" ? "Đồng ý" : st.status === "edit" ? "Cần sửa" : "Chưa chọn";
+        row.append(label, tag);
+        summary.append(row);
+
+        const mark = st.status === "ok" ? "[OK]" : st.status === "edit" ? "[SUA]" : "[ ? ]";
+        lines.push(mark + " " + b.dataset.label + " (" + b.dataset.id + ")");
+        if (st.note && st.note.trim()) lines.push("      Ghi chu: " + st.note.trim().replace(/\n/g, "\n      "));
+      });
+      $("sv-export").value = lines.join("\n");
+    }
+    update();
+
+    $("sv-copy").onclick = async () => {
+      const text = $("sv-export").value;
+      try { await navigator.clipboard.writeText(text); }
+      catch { $("sv-export").select(); document.execCommand("copy"); }
+      $("sv-toast").classList.add("on");
+      setTimeout(() => $("sv-toast").classList.remove("on"), 1600);
+    };
+    $("sv-reset").onclick = () => {
+      if (!confirm("Xóa tất cả lựa chọn và ghi chú?")) return;
+      store.clear();
+      location.reload();
+    };
+  })();
+</script>
+<script>
+  /* ===== page JS ===== */
+  /* ---------- 2. usage demo ---------- */
+  const sel = $("sel"), keys = $("keys"), popup = $("popup"), guide = $("guide"), bgTab = $("bgTab");
+  const flowItems = [...document.querySelectorAll("#flowSteps li")];
+
+  function placePopup() {
+    const body = $("demoBody").getBoundingClientRect();
+    const r = sel.getBoundingClientRect();
+    // Selection may wrap over lines; use its first line box.
+    const rect = sel.getClientRects()[0] || r;
+    const left = rect.left - body.left;
+    popup.style.left = left + "px";
+    popup.style.top = (r.bottom - body.top + 8) + "px";
+    popup.style.width = Math.max(rect.width, 200) + "px";
+    guide.style.left = left + "px";
+    guide.style.width = rect.width + "px";
+    guide.style.top = (r.bottom - body.top + 3) + "px";
+  }
+
+  function demoScene({ selected = false, keysOn = false, press = false, pop = "off", item = -1, tab = false }, animate) {
+    sel.classList.toggle("on", selected);
+    keys.classList.toggle("on", keysOn);
+    keys.classList.remove("press");
+    if (press && animate) {
+      keys.classList.add("press");
+      setTimeout(() => keys.classList.remove("press"), 220);
+    }
+    if (pop !== "off") placePopup();
+    popup.classList.toggle("on", pop !== "off");
+    popup.classList.toggle("done", pop === "done");
+    guide.classList.toggle("on", pop === "loading");
+    bgTab.style.opacity = tab ? ".55" : "0";
+    flowItems.forEach((li, n) => li.classList.toggle("active", n === item));
+  }
+
+  const demo = makeStepper($("demoCtl"), [
+    { label: "Trang bạn đang đọc", ms: 1000, apply: (a) => demoScene({}, a) },
+    { label: "Bôi đen một đoạn text", ms: 1300, apply: (a) => demoScene({ selected: true, item: 0 }, a) },
+    { label: "Bấm phím tắt Alt+Shift+T", ms: 800, apply: (a) => demoScene({ selected: true, keysOn: true, press: true, item: 1 }, a) },
+    { label: "Popup hiện ngay dưới đoạn chọn: Translating...", ms: 2200, apply: (a) => demoScene({ selected: true, pop: "loading", item: 2, tab: true }, a) },
+    { label: "Bản dịch thay vào", ms: 3000, apply: (a) => demoScene({ selected: true, pop: "done", item: 3, tab: true }, a) },
+    { label: "Click ra ngoài hoặc bấm Esc: popup đóng", ms: 1200, apply: (a) => demoScene({ tab: true }, a) },
+  ]);
+  // Clicking a step in the list jumps to it (list item n = demo step n + 1).
+  flowItems.forEach((li, n) => { li.onclick = () => { demo.pause(); demo.go(n + 1); }; });
+  window.addEventListener("resize", () => { if (popup.classList.contains("on")) placePopup(); });
+
+  /* ---------- 3. popup states ---------- */
+  const stateBoxes = [...document.querySelectorAll("#stateBoxes .state")];
+  const trRows = [...document.querySelectorAll(".transitions .tr")];
+  function stateScene(state, row) {
+    stateBoxes.forEach((b) => b.classList.toggle("lit", b.dataset.s === state));
+    trRows.forEach((r, n) => r.classList.toggle("lit", n === row));
+  }
+  makeStepper($("statesCtl"), [
+    { label: "Popup đang ẩn", ms: 1400, apply: () => stateScene("hidden", -1) },
+    { label: "Bấm phím tắt → Đang dịch", ms: 1600, apply: () => stateScene("loading", 0) },
+    { label: "Bản dịch về → Có bản dịch", ms: 1800, apply: () => stateScene("result", 1) },
+    { label: "Click ra ngoài / Esc → Ẩn", ms: 1400, apply: () => stateScene("hidden", 4) },
+    { label: "Bấm phím tắt → Đang dịch", ms: 1600, apply: () => stateScene("loading", 0) },
+    { label: "Quá 10 giây hoặc không mở được trang dịch → Lỗi", ms: 2000, apply: () => stateScene("error", 2) },
+    { label: "Bấm Retry → Đang dịch", ms: 1600, apply: () => stateScene("loading", 3) },
+    { label: "Bản dịch về → Có bản dịch", ms: 1800, apply: () => stateScene("result", 1) },
+  ]);
+
+  /* ---------- 3. 10s timer (continuous: play / pause / scrub) ---------- */
+  const ring = $("ring"), ringText = $("ringText"), C = 201, TOTAL = 12; // 10s wait + 2s showing the error
+  const tPlay = $("timerPlay"), tRange = $("timerRange"), tLabel = $("timerLabel");
+  let tPos = 0, tPlaying = !reduceMotion, tLast = null;
+  function drawTimer() {
+    if (tPos < 10) {
+      const left = 10 - tPos;
+      ring.style.stroke = "var(--warn)";
+      ring.setAttribute("stroke-dashoffset", String(C * (1 - left / 10)));
+      ringText.textContent = Math.ceil(left) + "s";
+      tLabel.textContent = "Đã chờ " + tPos.toFixed(1) + "s / 10s";
+    } else {
+      ring.style.stroke = "var(--bad)";
+      ring.setAttribute("stroke-dashoffset", String(C));
+      ringText.textContent = "Lỗi";
+      tLabel.textContent = "Quá 10s: popup báo lỗi";
+    }
+    tRange.value = String(tPos);
+    tPlay.textContent = tPlaying ? "⏸ Dừng" : "▶ Tự chạy";
+  }
+  function tick(now) {
+    if (tPlaying) {
+      if (tLast !== null) { tPos += (now - tLast) / 1000; if (tPos >= TOTAL) tPos = 0; }
+      tLast = now;
+      drawTimer();
+    } else {
+      tLast = null;
+    }
+    requestAnimationFrame(tick);
+  }
+  tPlay.onclick = () => { tPlaying = !tPlaying; drawTimer(); };
+  $("timerReset").onclick = () => { tPlaying = false; tPos = 0; drawTimer(); };
+  tRange.oninput = () => { tPlaying = false; tPos = parseFloat(tRange.value); drawTimer(); };
+  drawTimer();
+  requestAnimationFrame(tick);
+
+  /* ---------- 3. newest selection wins ---------- */
+  const oldRow = $("raceOld"), newRow = $("raceNew");
+  const oldBar = oldRow.querySelector(".race-bar span"), newBar = newRow.querySelector(".race-bar span");
+  const oldTag = oldRow.querySelector(".race-tag"), newTag = newRow.querySelector(".race-tag");
+  function setBar(bar, width, animate) {
+    bar.style.transition = animate ? "width .9s ease" : "none";
+    bar.style.width = width;
+  }
+  function raceScene(o, oText, n, nText, dropped, shown, animate) {
+    setBar(oldBar, o, animate); setBar(newBar, n, animate);
+    oldTag.textContent = oText; newTag.textContent = nText;
+    oldRow.classList.toggle("dropped", dropped);
+    newRow.classList.toggle("shown", shown);
+  }
+  makeStepper($("raceCtl"), [
+    { label: "Bấm phím tắt với đoạn cũ: bắt đầu dịch", ms: 1600, apply: (a) => raceScene("45%", "đang dịch...", "0", "chờ", false, false, a) },
+    { label: "Bấm lần nữa với đoạn mới: popup chuyển sang đoạn mới", ms: 1800, apply: (a) => raceScene("65%", "bị thay thế", "35%", "đang dịch...", false, false, a) },
+    { label: "Kết quả đoạn cũ về: bị bỏ", ms: 1600, apply: (a) => raceScene("100%", "kết quả bị bỏ", "70%", "đang dịch...", true, false, a) },
+    { label: "Kết quả đoạn mới về: hiện trong popup", ms: 2200, apply: (a) => raceScene("100%", "kết quả bị bỏ", "100%", "hiện trong popup", true, true, a) },
+  ]);
+
+  /* ---------- 4. text goes to the Google Translate tab and back ---------- */
+  const track = document.querySelector(".packet-track");
+  const fwd = track.querySelector(".packet:not(.back)"), back = track.querySelector(".packet.back");
+  const farRight = (p) => (track.clientWidth * 0.96 - p.offsetWidth) + "px";
+  function movePacket(p, from, to, animate) {
+    p.style.transition = "none";
+    p.style.left = from;
+    p.style.opacity = "1";
+    void p.offsetWidth; // apply the start position before animating
+    p.style.transition = animate ? "" : "none";
+    p.style.left = to;
+  }
+  function hidePacket(p) { p.style.transition = "none"; p.style.opacity = "0"; }
+  makeStepper($("packetCtl"), [
+    { label: "Đoạn text được đưa sang tab Google Translate", ms: 2400, apply: (a) => { hidePacket(back); movePacket(fwd, "4%", farRight(fwd), a); } },
+    { label: "Bản dịch được mang về tab bạn đang đọc", ms: 2400, apply: (a) => { hidePacket(fwd); movePacket(back, farRight(back), "4%", a); } },
+  ]);
+
+  /* ---------- 4. auto-detect language cycle (decorative) ---------- */
+  const langs = ["Tự nhận diện", "🇬🇧 English", "🇯🇵 日本語", "🇫🇷 Français", "🇰🇷 한국어"];
+  let li = 0;
+  if (!reduceMotion) setInterval(() => { li = (li + 1) % langs.length; $("autoLang").textContent = langs[li]; }, 1300);
+
+</script>
+</body>
+</html>

@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec: translation-provider</title>
+<style>
+  /* ===== spec-visualize base CSS ===== */
+  :root {
+    --bg: #f6f7fb; --surface: #ffffff; --surface-2: #f0f2f8;
+    --text: #1b1f2a; --muted: #5b6475; --line: #dfe3ec;
+    --accent: #3a5bdc; --accent-soft: #e6ebff;
+    --ok: #1f8a5b; --ok-soft: #e1f4ea;
+    --warn: #b7791f; --warn-soft: #fbf0dc;
+    --bad: #c2413b; --bad-soft: #fbe5e3;
+    --select: #b9cbff;
+    --shadow: 0 8px 28px rgba(27, 31, 42, .10);
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12141b; --surface: #1b1e28; --surface-2: #232736;
+      --text: #e8eaf1; --muted: #9aa2b5; --line: #2f3446;
+      --accent: #7f9bff; --accent-soft: #263055;
+      --ok: #5ad19a; --ok-soft: #1d3a2e;
+      --warn: #e7b35c; --warn-soft: #3d3220;
+      --bad: #f08a84; --bad-soft: #43262a;
+      --select: #3b4f8f;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; overflow-x: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+  }
+  code, kbd { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; }
+  code { background: var(--surface-2); padding: .1em .35em; border-radius: 5px; }
+  kbd {
+    display: inline-block; min-width: 28px; text-align: center;
+    padding: 4px 8px; border-radius: 7px; background: var(--surface);
+    border: 1px solid var(--line); border-bottom-width: 3px; font-size: .8rem;
+  }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--text); padding: 7px 14px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* top bar + confirm progress */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner { max-width: 980px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 16px; }
+  .topbar .name { font-weight: 600; font-size: .95rem; white-space: nowrap; }
+  .progress { flex: 1; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .progress > span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .5s ease; }
+  .progress-label { font-size: .85rem; color: var(--muted); white-space: nowrap; }
+  .topbar a.jump { font-size: .85rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
+  @media (max-width: 640px) { .topbar a.jump, .topbar .name { display: none; } }
+
+  main { max-width: 980px; margin: 0 auto; padding: 24px 20px 80px; }
+
+  /* hero + sections */
+  .hero { padding: 36px 0 12px; }
+  .badge {
+    display: inline-block; font-size: .78rem; font-weight: 600; letter-spacing: .02em;
+    padding: 4px 10px; border-radius: 99px; background: var(--warn-soft); color: var(--warn);
+  }
+  h1 { font-size: 2.1rem; line-height: 1.25; margin: 14px 0 8px; }
+  .lead { font-size: 1.12rem; color: var(--muted); max-width: 720px; margin: 0; }
+  section {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 28px; margin: 28px 0;
+  }
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  h2 { margin: 0 0 4px; font-size: 1.4rem; }
+  .eyebrow { font-size: .78rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+
+  /* layout + cards */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  .card { background: var(--surface-2); border-radius: 12px; padding: 18px; border: 1px solid var(--line); }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); }
+  .icon { font-size: 1.6rem; line-height: 1; margin-bottom: 8px; display: block; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; padding: 4px 10px;
+    border-radius: 99px; background: var(--surface); border: 1px solid var(--line);
+  }
+  .chip.bad { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+  .chip.good { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .steps-mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .arrow { font-size: 1.8rem; color: var(--accent); animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(6px); } }
+  .ba { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; }
+  @media (max-width: 760px) { .ba { grid-template-columns: 1fr; } .ba .arrow { transform: rotate(90deg); justify-self: center; } }
+
+  /* browser mock-up */
+  .browser { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+  .browser-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .tabs { display: flex; gap: 4px; margin-left: 10px; }
+  .tab {
+    font-size: .74rem; padding: 3px 10px; border-radius: 7px 7px 0 0;
+    background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-bottom: none;
+  }
+  .tab.bg { transition: opacity .4s ease; }
+  .browser-body { position: relative; padding: 26px 26px 120px; min-height: 280px; font-size: .98rem; }
+  .page-text { margin: 0 0 10px; color: var(--muted); }
+
+  /* numbered steps that light up with a stepper */
+  .flow-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  .flow-steps li {
+    counter-increment: s; position: relative; padding: 10px 12px 10px 48px; margin-bottom: 8px; cursor: pointer;
+    border-radius: 10px; border: 1px solid transparent; transition: background .3s ease, border-color .3s ease;
+  }
+  .flow-steps li::before {
+    content: counter(s); position: absolute; left: 12px; top: 10px; width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: .85rem;
+    transition: background .3s ease, color .3s ease;
+  }
+  .flow-steps li.active { background: var(--accent-soft); border-color: var(--accent); }
+  .flow-steps li.active::before { background: var(--accent); color: #fff; }
+  .flow-steps li b { display: block; }
+  .flow-steps li span { color: var(--muted); font-size: .92rem; }
+
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* state boxes + transition rows */
+  .states { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .states { grid-template-columns: 1fr 1fr; } }
+  .state {
+    border: 2px solid var(--line); border-radius: 12px; padding: 14px; text-align: center; background: var(--surface-2);
+    transition: border-color .35s ease, transform .35s ease, background .35s ease;
+  }
+  .state h4 { margin: 0; font-size: 1rem; }
+  .state small { color: var(--muted); }
+  .state .mini {
+    margin: 10px auto 0; max-width: 160px; font-size: .82rem; text-align: left;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+  }
+  .state.lit { border-color: var(--accent); transform: translateY(-4px); background: var(--accent-soft); }
+  .state.lit.err { border-color: var(--bad); background: var(--bad-soft); }
+  .state.lit.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .mini-btn { display: inline-block; margin-top: 4px; font-size: .75rem; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); }
+  .transitions { margin-top: 18px; display: grid; gap: 8px; }
+  .tr {
+    display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; padding: 8px 12px;
+    border-radius: 10px; background: var(--surface-2); font-size: .94rem; transition: background .3s ease, box-shadow .3s ease;
+  }
+  @media (max-width: 760px) { .tr { grid-template-columns: 1fr; } }
+  .tr .when { font-weight: 600; }
+  .tr.lit { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+
+  /* countdown ring */
+  .timer { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+  .timer svg { flex: none; }
+  .timer .ring-bg { stroke: var(--surface-2); }
+  .timer .ring { stroke: var(--warn); stroke-linecap: round; transition: stroke-dashoffset .1s linear; }
+
+  /* lanes: parts that pass data to each other */
+  .lanes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .lanes { grid-template-columns: 1fr; } }
+  .lane { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--surface-2); min-height: 140px; }
+  .lane h4 { margin: 0 0 6px; font-size: .98rem; }
+  .lane p { margin: 0; font-size: .9rem; color: var(--muted); }
+
+  /* in / out of scope */
+  .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .scope { grid-template-columns: 1fr; } }
+  .scope ul { margin: 0; padding-left: 0; list-style: none; }
+  .scope li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+  .scope li:last-child { border-bottom: none; }
+  .scope .in li::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  .scope .out li { color: var(--muted); }
+  .scope .out li::before { content: "✕ "; color: var(--bad); font-weight: 700; }
+
+  /* label / description rows (impact, risks, decisions) */
+  .impact-list { display: grid; gap: 10px; }
+  .impact-item { display: grid; grid-template-columns: 180px 1fr; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); }
+  @media (max-width: 760px) { .impact-item { grid-template-columns: 1fr; } }
+  .impact-item b { font-size: .95rem; }
+  .impact-item span { color: var(--muted); font-size: .94rem; }
+  .risk { border-left: 4px solid var(--warn); }
+
+  /* manual controls for step animations */
+  .stepper, .timeline {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; padding: 8px 10px;
+    border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line);
+  }
+  .stepper button, .timeline button { padding: 4px 10px; font-size: .84rem; }
+  .stepper .play, .timeline .play { min-width: 96px; }
+  .stepper .dots { display: inline-flex; gap: 6px; margin: 0 4px; }
+  .stepper .dots button { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: none; background: var(--line); }
+  .stepper .dots button.on { background: var(--accent); }
+  .stepper .label, .timeline .label { font-size: .86rem; color: var(--muted); flex: 1 1 220px; }
+  .timeline input[type=range] { flex: 1 1 140px; accent-color: var(--accent); }
+
+  /* confirm boxes */
+  .confirm {
+    margin-top: 22px; border: 2px dashed var(--line); border-radius: 12px; padding: 14px 16px;
+    background: var(--surface); transition: border-color .3s ease, background .3s ease;
+  }
+  .confirm.ok { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
+  .confirm.edit { border-style: solid; border-color: var(--warn); background: var(--warn-soft); }
+  .confirm .q { font-weight: 600; margin-bottom: 8px; }
+  .confirm .q small { display: block; font-weight: 400; color: var(--muted); }
+  .confirm .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .confirm .opts button.sel-ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .confirm .opts button.sel-edit { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .confirm textarea {
+    width: 100%; margin-top: 10px; min-height: 64px; font: inherit; font-size: .94rem; display: none;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 8px 10px;
+  }
+  .confirm.edit textarea, .confirm.has-note textarea { display: block; }
+  .confirm .note-toggle { font-size: .85rem; color: var(--accent); background: none; border: none; padding: 7px 4px; }
+
+  /* summary + export */
+  #sv-summary .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+  #sv-summary .row:last-child { border-bottom: none; }
+  .st { font-size: .8rem; font-weight: 600; padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
+  .st.ok { background: var(--ok-soft); color: var(--ok); }
+  .st.edit { background: var(--warn-soft); color: var(--warn); }
+  .st.none { background: var(--surface-2); color: var(--muted); }
+  #sv-export {
+    width: 100%; min-height: 160px; margin-top: 12px; font-family: ui-monospace, Consolas, monospace; font-size: .85rem;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); padding: 10px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .toast { font-size: .88rem; color: var(--ok); align-self: center; opacity: 0; transition: opacity .3s ease; }
+  .toast.on { opacity: 1; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 30px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+<style>
+  /* ===== page CSS ===== */
+  .norm {
+    margin: 0 0 18px; padding: 10px 14px; border-left: 4px solid var(--accent);
+    background: var(--surface-2); border-radius: 0 10px 10px 0; font-size: 1.02rem;
+  }
+  .norm b { color: var(--accent); }
+  .scn { margin: 16px 0 6px; font-weight: 600; font-size: .95rem; }
+  .gwt { display: grid; grid-template-columns: 1fr 36px 1fr; gap: 12px; align-items: stretch; }
+  .gwt .col { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .gwt .col h4 { margin: 0 0 6px; font-size: .76rem; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+  .gwt .col p { margin: 0; font-size: .95rem; }
+  .gwt .arrow { align-self: center; text-align: center; font-size: 1.4rem; color: var(--accent); }
+  @media (max-width: 760px) { .gwt { grid-template-columns: 1fr; } .gwt .arrow { transform: rotate(90deg); } }
+  .tag {
+    display: inline-block; font-size: .72rem; font-weight: 600; padding: 3px 9px; border-radius: 99px;
+    background: var(--ok-soft); color: var(--ok); text-transform: uppercase; letter-spacing: .05em;
+  }
+</style>
+</head>
+<body data-change="add-selection-translate-popup" data-artifact="spec" data-source="openspec/changes/add-selection-translate-popup/specs/translation-provider/spec.md">
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <span class="name" id="sv-name"></span>
+    <div class="progress" aria-hidden="true"><span id="sv-progress-bar"></span></div>
+    <span class="progress-label" id="sv-progress-label"></span>
+    <a class="jump" href="#sv-confirm-all">Tới phần xác nhận ↓</a>
+  </div>
+</div>
+
+<main>
+  <!-- ================= HERO ================= -->
+  <div class="hero">
+    <span class="badge">Bản nháp · chờ bạn xác nhận</span>
+    <h1>Lấy bản dịch từ trang Google Translate, trong một tab nền dùng lại</h1>
+    <p class="lead">Capability <code>translation-provider</code> (ADDED): 5 Requirement, 9 Scenario. Đây là phần quyết định bản dịch lấy từ đâu và cách thay nguồn dịch sau này.</p>
+  </div>
+
+  <!-- ================= PURPOSE ================= -->
+  <section class="reveal" id="purpose">
+    <div class="eyebrow">Purpose</div>
+    <h2>Purpose của capability</h2>
+    <p class="norm">Xác định cách lấy bản dịch cho một đoạn chữ: từ trang Google Translate trong một tab nền được dùng lại, tự nhận diện ngôn ngữ nguồn với đích là tiếng Việt, và cho phép thay bằng cách dịch khác sau này.</p>
+  </section>
+
+  <!-- ================= REQ 1 ================= -->
+  <section class="reveal" id="req-google-page">
+    <div class="eyebrow"><span class="tag">ADDED</span> · Requirement 1</div>
+    <h2>Bản dịch lấy từ trang Google Translate</h2>
+    <p class="norm">Hệ thống <b>SHALL</b> lấy bản dịch của mỗi đoạn chữ từ trang Google Translate tại <code>translate.google.com</code>. Hệ thống <b>SHALL NOT</b> dùng tab trên các tên miền Google Translate khác, ví dụ <code>translate.google.com.vn</code>.</p>
+
+    <div class="scn">Scenario 1 · Dịch một đoạn chữ</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Người dùng yêu cầu dịch một đoạn chữ đã chọn.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Bản dịch được lấy từ <code>translate.google.com</code>.</p></div>
+    </div>
+
+    <div class="scn">Scenario 2 · Chỉ có tab trên tên miền Google Translate khác</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Người dùng yêu cầu dịch và tab Google Translate duy nhất đang mở nằm trên tên miền khác, ví dụ <code>translate.google.com.vn</code>.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Hệ thống không dùng tab đó và mở <code>translate.google.com</code> trong một tab nền.</p></div>
+    </div>
+
+    <div class="confirm" data-id="req-google-page" data-label="Requirement 1: bản dịch lấy từ trang Google Translate">
+      <div class="q">Requirement 1 ok chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= REQ 2 ================= -->
+  <section class="reveal" id="req-tab-reuse">
+    <div class="eyebrow"><span class="tag">ADDED</span> · Requirement 2</div>
+    <h2>Tab Google Translate mở ở nền và được dùng lại</h2>
+    <p class="norm">Hệ thống <b>SHALL</b> mở trang Google Translate trong tab nền, và <b>SHALL</b> dùng lại tab đó cho các lần dịch sau. Hệ thống <b>SHALL NOT</b> mở thêm tab mới cho mỗi lần dịch. Khi đang có nhiều tab Google Translate, kể cả tab người dùng tự mở, hệ thống <b>SHALL</b> dùng tab đầu tiên theo thứ tự trên thanh tab, xét trên mọi cửa sổ trình duyệt: cửa sổ mở sớm nhất xét trước, trong mỗi cửa sổ xét tab từ trái sang phải.</p>
+
+    <div class="scn">Scenario 1 · Lần dịch đầu tiên</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Đây là lần dịch đầu tiên và chưa có tab Google Translate nào đang mở.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Hệ thống mở trang Google Translate trong một tab nền.</p></div>
+    </div>
+
+    <div class="scn">Scenario 2 · Lần dịch sau</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Người dùng yêu cầu dịch và tab Google Translate đã đang mở.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Hệ thống dùng lại tab đó và không mở thêm tab.</p></div>
+    </div>
+
+    <div class="scn">Scenario 3 · Đang có nhiều tab Google Translate</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Người dùng yêu cầu dịch và đang có nhiều hơn một tab Google Translate, ở một hoặc nhiều cửa sổ, do extension hay người dùng mở.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Hệ thống dùng tab nằm bên trái nhất trong cửa sổ mở sớm nhất có tab Google Translate, và không mở thêm tab.</p></div>
+    </div>
+
+    <div class="confirm" data-id="req-tab-reuse" data-label="Requirement 2: tab Google Translate mở ở nền và được dùng lại, không mở tab mới mỗi lần">
+      <div class="q">Requirement 2 ok chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= REQ 3 ================= -->
+  <section class="reveal" id="req-language">
+    <div class="eyebrow"><span class="tag">ADDED</span> · Requirement 3</div>
+    <h2>Tự nhận diện ngôn ngữ nguồn, đích là tiếng Việt</h2>
+    <p class="norm">Hệ thống <b>SHALL</b> tự nhận diện ngôn ngữ của đoạn chữ, và <b>SHALL</b> dịch sang tiếng Việt.</p>
+
+    <div class="scn">Scenario 1 · Ngôn ngữ nguồn bất kỳ</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Người dùng dịch đoạn chữ bằng bất kỳ ngôn ngữ nguồn nào.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Ngôn ngữ nguồn được tự nhận diện.</p></div>
+    </div>
+
+    <div class="scn">Scenario 2 · Bản dịch được tạo</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Một bản dịch được tạo ra.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Bản dịch bằng tiếng Việt.</p></div>
+    </div>
+
+    <div class="confirm" data-id="req-language" data-label="Requirement 3: tự nhận diện ngôn ngữ nguồn">
+      <div class="q">Requirement 3 ok chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= REQ 4 ================= -->
+  <section class="reveal" id="req-failure">
+    <div class="eyebrow"><span class="tag">ADDED</span> · Requirement 4</div>
+    <h2>Báo lỗi cho popup khi không dịch được</h2>
+    <p class="norm">Khi không lấy được bản dịch, hệ thống <b>SHALL</b> báo lỗi để popup hiển thị lý do ngắn.</p>
+
+    <div class="scn">Scenario 1 · Không lấy được bản dịch</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Hệ thống không lấy được bản dịch cho đoạn chữ đã chọn.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Lỗi được báo cho popup.</p></div>
+    </div>
+
+    <div class="confirm" data-id="req-failure" data-label="Requirement 4: báo lỗi cho popup khi không lấy được bản dịch">
+      <div class="q">Requirement 4 ok chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- ================= REQ 5 ================= -->
+  <section class="reveal" id="req-replaceable">
+    <div class="eyebrow"><span class="tag">ADDED</span> · Requirement 5</div>
+    <h2>Cách dịch thay được mà không đổi hành vi popup</h2>
+    <p class="norm">Hệ thống <b>SHALL</b> cho phép thêm cách dịch khác sau này, như endpoint dịch hoặc API, mà không đổi cách popup hoạt động.</p>
+
+    <div class="scn">Scenario 1 · Thêm một cách dịch mới</div>
+    <div class="gwt">
+      <div class="col"><h4>WHEN</h4><p>Một cách dịch mới được thêm vào hệ thống.</p></div>
+      <div class="arrow">→</div>
+      <div class="col"><h4>THEN</h4><p>Popup hoạt động với người dùng giống như trước.</p></div>
+    </div>
+
+    <div class="confirm" data-id="req-replaceable" data-label="Requirement 5: cách dịch thay được mà popup không đổi">
+      <div class="q">Requirement 5 ok chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <section class="reveal" id="sv-confirm-all">
+    <div class="eyebrow">Tổng hợp xác nhận</div>
+    <h2>Kết quả xác nhận của bạn</h2>
+    <p class="sub">Lựa chọn được lưu trong trình duyệt này. Xác nhận xong, bấm <b>Copy kết quả</b> rồi dán vào chat với Claude để đồng bộ về file Markdown.</p>
+    <div id="sv-summary"></div>
+    <textarea id="sv-export" readonly></textarea>
+    <div class="actions">
+      <button class="primary" id="sv-copy">📋 Copy kết quả</button>
+      <button id="sv-reset">Xóa tất cả lựa chọn</button>
+      <span class="toast" id="sv-toast">Đã copy!</span>
+    </div>
+  </section>
+
+  <footer>Trang này chỉ để đọc và xác nhận. Nguồn chính thức là <code id="sv-source"></code>.</footer>
+</main>
+
+<script>
+  /* ===== spec-visualize base JS ===== */
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+  const SV_PAGE = document.body.dataset;
+
+  /* Reveal sections on scroll. */
+  (() => {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { threshold: 0.08 });
+    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+  })();
+
+  /*
+   * Step controller for any animation made of steps.
+   * steps: [{ label, ms, apply(animate) }]. Each apply() sets the WHOLE scene for its step,
+   * so a step can be shown directly (manual jump) or in sequence (autoplay).
+   * Manual controls (restart / prev / next / dots) pause autoplay; "Tự chạy" resumes from the current step.
+   */
+  function makeStepper(el, steps, { loop = true } = {}) {
+    let i = 0, playing = false, timer = null;
+    el.classList.add("stepper");
+    el.innerHTML =
+      '<button type="button" data-a="restart" title="Về bước đầu">↺</button>' +
+      '<button type="button" data-a="prev" title="Bước trước">◀ Trước</button>' +
+      '<button type="button" data-a="play" class="play"></button>' +
+      '<button type="button" data-a="next" title="Bước sau">Sau ▶</button>' +
+      '<span class="dots"></span>' +
+      '<span class="label" aria-live="polite"></span>';
+    const dots = el.querySelector(".dots");
+    const label = el.querySelector(".label");
+    const playBtn = el.querySelector(".play");
+    steps.forEach((s, n) => {
+      const d = document.createElement("button");
+      d.type = "button";
+      d.title = "Bước " + (n + 1) + ": " + s.label;
+      d.onclick = () => { pause(); go(n); };
+      dots.append(d);
+    });
+    function render() {
+      [...dots.children].forEach((d, n) => d.classList.toggle("on", n === i));
+      label.textContent = "Bước " + (i + 1) + "/" + steps.length + ": " + steps[i].label;
+      playBtn.textContent = playing ? "⏸ Dừng" : "▶ Tự chạy";
+    }
+    function go(n, animate = true) { i = n; steps[i].apply(animate); render(); }
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!playing) return;
+        if (i < steps.length - 1) go(i + 1);
+        else if (loop) go(0);
+        else { pause(); return; }
+        schedule();
+      }, steps[i].ms || 1800);
+    }
+    function play() { playing = true; render(); schedule(); }
+    function pause() { playing = false; clearTimeout(timer); render(); }
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-a]");
+      if (!b) return;
+      if (b.dataset.a === "play") { if (playing) pause(); else play(); return; }
+      pause();
+      if (b.dataset.a === "restart") go(0);
+      if (b.dataset.a === "prev") go(i > 0 ? i - 1 : steps.length - 1);
+      if (b.dataset.a === "next") go(i < steps.length - 1 ? i + 1 : 0);
+    });
+    go(0, !reduceMotion);
+    if (!reduceMotion) play();
+    return { go, pause };
+  }
+
+  /*
+   * Confirm boxes: <div class="confirm" data-id="..." data-label="..."> with .q, .opts, textarea.
+   * Choices are kept in localStorage (memory only where storage is blocked) and exported as text
+   * that /spec-visualize:sync-* reads.
+   */
+  (() => {
+    $("sv-name").textContent = SV_PAGE.change + " · " + SV_PAGE.artifact;
+    $("sv-source").textContent = SV_PAGE.source;
+    const KEY = "spec-visualize:" + SV_PAGE.change + ":" + SV_PAGE.source;
+    const store = {
+      get() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } },
+      set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* memory only */ } },
+      clear() { try { localStorage.removeItem(KEY); } catch { /* memory only */ } },
+    };
+    const saved = store.get();
+    const boxes = [...document.querySelectorAll(".confirm")];
+
+    boxes.forEach((box) => {
+      const id = box.dataset.id;
+      const opts = box.querySelector(".opts");
+      const ta = box.querySelector("textarea");
+      const okBtn = document.createElement("button");
+      okBtn.textContent = "✓ Đồng ý";
+      const editBtn = document.createElement("button");
+      editBtn.textContent = "✎ Cần sửa";
+      const noteBtn = document.createElement("button");
+      noteBtn.className = "note-toggle";
+      noteBtn.textContent = "+ Thêm ghi chú";
+      opts.append(okBtn, editBtn, noteBtn);
+
+      const st = saved[id] || { status: "", note: "" };
+      ta.value = st.note || "";
+      function paint() {
+        box.classList.toggle("ok", st.status === "ok");
+        box.classList.toggle("edit", st.status === "edit");
+        box.classList.toggle("has-note", !!st.note);
+        okBtn.classList.toggle("sel-ok", st.status === "ok");
+        editBtn.classList.toggle("sel-edit", st.status === "edit");
+        noteBtn.style.display = (st.status === "edit" || st.note) ? "none" : "";
+      }
+      function save() { saved[id] = st; store.set(saved); update(); }
+      okBtn.onclick = () => { st.status = st.status === "ok" ? "" : "ok"; paint(); save(); };
+      editBtn.onclick = () => { st.status = st.status === "edit" ? "" : "edit"; paint(); save(); if (st.status === "edit") ta.focus(); };
+      noteBtn.onclick = () => { box.classList.add("has-note"); noteBtn.style.display = "none"; ta.focus(); };
+      ta.oninput = () => { st.note = ta.value; save(); };
+      saved[id] = st;
+      paint();
+    });
+
+    function update() {
+      const total = boxes.length;
+      const done = boxes.filter((b) => (saved[b.dataset.id] || {}).status).length;
+      $("sv-progress-bar").style.width = (total ? done / total * 100 : 0) + "%";
+      $("sv-progress-label").textContent = done + "/" + total + " đã xác nhận";
+
+      const summary = $("sv-summary");
+      summary.innerHTML = "";
+      const lines = [
+        "spec-visualize confirm",
+        "change: " + SV_PAGE.change,
+        "artifact: " + SV_PAGE.artifact,
+        "source: " + SV_PAGE.source,
+        "",
+      ];
+      boxes.forEach((b) => {
+        const st = saved[b.dataset.id] || {};
+        const row = document.createElement("div");
+        row.className = "row";
+        const label = document.createElement("span");
+        label.textContent = b.dataset.label;
+        const tag = document.createElement("span");
+        tag.className = "st " + (st.status || "none");
+        tag.textContent = st.status === "ok" ? "Đồng ý" : st.status === "edit" ? "Cần sửa" : "Chưa chọn";
+        row.append(label, tag);
+        summary.append(row);
+
+        const mark = st.status === "ok" ? "[OK]" : st.status === "edit" ? "[SUA]" : "[ ? ]";
+        lines.push(mark + " " + b.dataset.label + " (" + b.dataset.id + ")");
+        if (st.note && st.note.trim()) lines.push("      Ghi chu: " + st.note.trim().replace(/\n/g, "\n      "));
+      });
+      $("sv-export").value = lines.join("\n");
+    }
+    update();
+
+    $("sv-copy").onclick = async () => {
+      const text = $("sv-export").value;
+      try { await navigator.clipboard.writeText(text); }
+      catch { $("sv-export").select(); document.execCommand("copy"); }
+      $("sv-toast").classList.add("on");
+      setTimeout(() => $("sv-toast").classList.remove("on"), 1600);
+    };
+    $("sv-reset").onclick = () => {
+      if (!confirm("Xóa tất cả lựa chọn và ghi chú?")) return;
+      store.clear();
+      location.reload();
+    };
+  })();
+</script>
+<script>
+  /* ===== page JS ===== */
+</script>
+</body>
+</html>

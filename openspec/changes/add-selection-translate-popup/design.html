@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design: add-selection-translate-popup</title>
+<style>
+  /* ===== spec-visualize base CSS ===== */
+  :root {
+    --bg: #f6f7fb; --surface: #ffffff; --surface-2: #f0f2f8;
+    --text: #1b1f2a; --muted: #5b6475; --line: #dfe3ec;
+    --accent: #3a5bdc; --accent-soft: #e6ebff;
+    --ok: #1f8a5b; --ok-soft: #e1f4ea;
+    --warn: #b7791f; --warn-soft: #fbf0dc;
+    --bad: #c2413b; --bad-soft: #fbe5e3;
+    --select: #b9cbff;
+    --shadow: 0 8px 28px rgba(27, 31, 42, .10);
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12141b; --surface: #1b1e28; --surface-2: #232736;
+      --text: #e8eaf1; --muted: #9aa2b5; --line: #2f3446;
+      --accent: #7f9bff; --accent-soft: #263055;
+      --ok: #5ad19a; --ok-soft: #1d3a2e;
+      --warn: #e7b35c; --warn-soft: #3d3220;
+      --bad: #f08a84; --bad-soft: #43262a;
+      --select: #3b4f8f;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; overflow-x: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+  }
+  code, kbd { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; }
+  code { background: var(--surface-2); padding: .1em .35em; border-radius: 5px; }
+  kbd {
+    display: inline-block; min-width: 28px; text-align: center;
+    padding: 4px 8px; border-radius: 7px; background: var(--surface);
+    border: 1px solid var(--line); border-bottom-width: 3px; font-size: .8rem;
+  }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--text); padding: 7px 14px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* top bar + confirm progress */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner { max-width: 980px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 16px; }
+  .topbar .name { font-weight: 600; font-size: .95rem; white-space: nowrap; }
+  .progress { flex: 1; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .progress > span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .5s ease; }
+  .progress-label { font-size: .85rem; color: var(--muted); white-space: nowrap; }
+  .topbar a.jump { font-size: .85rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
+  @media (max-width: 640px) { .topbar a.jump, .topbar .name { display: none; } }
+
+  main { max-width: 980px; margin: 0 auto; padding: 24px 20px 80px; }
+
+  /* hero + sections */
+  .hero { padding: 36px 0 12px; }
+  .badge {
+    display: inline-block; font-size: .78rem; font-weight: 600; letter-spacing: .02em;
+    padding: 4px 10px; border-radius: 99px; background: var(--warn-soft); color: var(--warn);
+  }
+  h1 { font-size: 2.1rem; line-height: 1.25; margin: 14px 0 8px; }
+  .lead { font-size: 1.12rem; color: var(--muted); max-width: 720px; margin: 0; }
+  section {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 28px; margin: 28px 0;
+  }
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  h2 { margin: 0 0 4px; font-size: 1.4rem; }
+  .eyebrow { font-size: .78rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+
+  /* layout + cards */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  .card { background: var(--surface-2); border-radius: 12px; padding: 18px; border: 1px solid var(--line); }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); }
+  .icon { font-size: 1.6rem; line-height: 1; margin-bottom: 8px; display: block; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; padding: 4px 10px;
+    border-radius: 99px; background: var(--surface); border: 1px solid var(--line);
+  }
+  .chip.bad { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+  .chip.good { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .steps-mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .arrow { font-size: 1.8rem; color: var(--accent); animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(6px); } }
+  .ba { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; }
+  @media (max-width: 760px) { .ba { grid-template-columns: 1fr; } .ba .arrow { transform: rotate(90deg); justify-self: center; } }
+
+  /* browser mock-up */
+  .browser { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+  .browser-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .tabs { display: flex; gap: 4px; margin-left: 10px; }
+  .tab {
+    font-size: .74rem; padding: 3px 10px; border-radius: 7px 7px 0 0;
+    background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-bottom: none;
+  }
+  .tab.bg { transition: opacity .4s ease; }
+  .browser-body { position: relative; padding: 26px 26px 120px; min-height: 280px; font-size: .98rem; }
+  .page-text { margin: 0 0 10px; color: var(--muted); }
+
+  /* numbered steps that light up with a stepper */
+  .flow-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  .flow-steps li {
+    counter-increment: s; position: relative; padding: 10px 12px 10px 48px; margin-bottom: 8px; cursor: pointer;
+    border-radius: 10px; border: 1px solid transparent; transition: background .3s ease, border-color .3s ease;
+  }
+  .flow-steps li::before {
+    content: counter(s); position: absolute; left: 12px; top: 10px; width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--surface-2); color: var(--muted); font-weight: 600; font-size: .85rem;
+    transition: background .3s ease, color .3s ease;
+  }
+  .flow-steps li.active { background: var(--accent-soft); border-color: var(--accent); }
+  .flow-steps li.active::before { background: var(--accent); color: #fff; }
+  .flow-steps li b { display: block; }
+  .flow-steps li span { color: var(--muted); font-size: .92rem; }
+
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* state boxes + transition rows */
+  .states { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .states { grid-template-columns: 1fr 1fr; } }
+  .state {
+    border: 2px solid var(--line); border-radius: 12px; padding: 14px; text-align: center; background: var(--surface-2);
+    transition: border-color .35s ease, transform .35s ease, background .35s ease;
+  }
+  .state h4 { margin: 0; font-size: 1rem; }
+  .state small { color: var(--muted); }
+  .state .mini {
+    margin: 10px auto 0; max-width: 160px; font-size: .82rem; text-align: left;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+  }
+  .state.lit { border-color: var(--accent); transform: translateY(-4px); background: var(--accent-soft); }
+  .state.lit.err { border-color: var(--bad); background: var(--bad-soft); }
+  .state.lit.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .mini-btn { display: inline-block; margin-top: 4px; font-size: .75rem; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); }
+  .transitions { margin-top: 18px; display: grid; gap: 8px; }
+  .tr {
+    display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; padding: 8px 12px;
+    border-radius: 10px; background: var(--surface-2); font-size: .94rem; transition: background .3s ease, box-shadow .3s ease;
+  }
+  @media (max-width: 760px) { .tr { grid-template-columns: 1fr; } }
+  .tr .when { font-weight: 600; }
+  .tr.lit { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+
+  /* countdown ring */
+  .timer { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+  .timer svg { flex: none; }
+  .timer .ring-bg { stroke: var(--surface-2); }
+  .timer .ring { stroke: var(--warn); stroke-linecap: round; transition: stroke-dashoffset .1s linear; }
+
+  /* lanes: parts that pass data to each other */
+  .lanes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .lanes { grid-template-columns: 1fr; } }
+  .lane { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--surface-2); min-height: 140px; }
+  .lane h4 { margin: 0 0 6px; font-size: .98rem; }
+  .lane p { margin: 0; font-size: .9rem; color: var(--muted); }
+
+  /* in / out of scope */
+  .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .scope { grid-template-columns: 1fr; } }
+  .scope ul { margin: 0; padding-left: 0; list-style: none; }
+  .scope li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+  .scope li:last-child { border-bottom: none; }
+  .scope .in li::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  .scope .out li { color: var(--muted); }
+  .scope .out li::before { content: "✕ "; color: var(--bad); font-weight: 700; }
+
+  /* label / description rows (impact, risks, decisions) */
+  .impact-list { display: grid; gap: 10px; }
+  .impact-item { display: grid; grid-template-columns: 180px 1fr; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); }
+  @media (max-width: 760px) { .impact-item { grid-template-columns: 1fr; } }
+  .impact-item b { font-size: .95rem; }
+  .impact-item span { color: var(--muted); font-size: .94rem; }
+  .risk { border-left: 4px solid var(--warn); }
+
+  /* manual controls for step animations */
+  .stepper, .timeline {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; padding: 8px 10px;
+    border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line);
+  }
+  .stepper button, .timeline button { padding: 4px 10px; font-size: .84rem; }
+  .stepper .play, .timeline .play { min-width: 96px; }
+  .stepper .dots { display: inline-flex; gap: 6px; margin: 0 4px; }
+  .stepper .dots button { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: none; background: var(--line); }
+  .stepper .dots button.on { background: var(--accent); }
+  .stepper .label, .timeline .label { font-size: .86rem; color: var(--muted); flex: 1 1 220px; }
+  .timeline input[type=range] { flex: 1 1 140px; accent-color: var(--accent); }
+
+  /* confirm boxes */
+  .confirm {
+    margin-top: 22px; border: 2px dashed var(--line); border-radius: 12px; padding: 14px 16px;
+    background: var(--surface); transition: border-color .3s ease, background .3s ease;
+  }
+  .confirm.ok { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
+  .confirm.edit { border-style: solid; border-color: var(--warn); background: var(--warn-soft); }
+  .confirm .q { font-weight: 600; margin-bottom: 8px; }
+  .confirm .q small { display: block; font-weight: 400; color: var(--muted); }
+  .confirm .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .confirm .opts button.sel-ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .confirm .opts button.sel-edit { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .confirm textarea {
+    width: 100%; margin-top: 10px; min-height: 64px; font: inherit; font-size: .94rem; display: none;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 8px 10px;
+  }
+  .confirm.edit textarea, .confirm.has-note textarea { display: block; }
+  .confirm .note-toggle { font-size: .85rem; color: var(--accent); background: none; border: none; padding: 7px 4px; }
+
+  /* summary + export */
+  #sv-summary .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+  #sv-summary .row:last-child { border-bottom: none; }
+  .st { font-size: .8rem; font-weight: 600; padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
+  .st.ok { background: var(--ok-soft); color: var(--ok); }
+  .st.edit { background: var(--warn-soft); color: var(--warn); }
+  .st.none { background: var(--surface-2); color: var(--muted); }
+  #sv-export {
+    width: 100%; min-height: 160px; margin-top: 12px; font-family: ui-monospace, Consolas, monospace; font-size: .85rem;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); padding: 10px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .toast { font-size: .88rem; color: var(--ok); align-self: center; opacity: 0; transition: opacity .3s ease; }
+  .toast.on { opacity: 1; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 30px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+<style>
+  /* ===== page CSS ===== */
+  /* latency bar */
+  .lat { display: flex; height: 34px; border-radius: 10px; overflow: hidden; margin: 14px 0 6px; font-size: .8rem; }
+  .lat span { display: grid; place-items: center; color: #fff; white-space: nowrap; padding: 0 6px; }
+  .lat .wait { flex: 320; background: var(--warn); }
+  .lat .net { flex: 390; background: var(--accent); }
+  .lat .draw { flex: 40; background: var(--ok); }
+  .lat-legend { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
+  .facts { margin: 10px 0 0; padding-left: 20px; }
+  .facts li { margin: 4px 0; }
+
+  /* decision cards */
+  .dec { border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 18px 0 0; background: var(--surface-2); }
+  .dec h3 { margin: 0 0 8px; font-size: 1.12rem; }
+  .dec .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: .85rem; margin-right: 8px; }
+  .dec p { margin: 6px 0; }
+  .dec ul { margin: 6px 0; padding-left: 20px; }
+  .dec li { margin: 3px 0; }
+  .alt { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px dashed var(--line); font-size: .93rem; }
+  .alt b { color: var(--muted); }
+  pre.code { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: .84rem; line-height: 1.5; margin: 10px 0; }
+
+  /* message flow lanes */
+  .lane.on { border-color: var(--accent); background: var(--accent-soft); }
+  .lane { transition: border-color .3s ease, background .3s ease; }
+  .lane ul { margin: 8px 0 0; padding-left: 18px; font-size: .88rem; color: var(--muted); }
+  .lane li.on { color: var(--text); font-weight: 600; }
+  .track { position: relative; height: 34px; margin: 12px 0 0; }
+  .track::before { content: ""; position: absolute; left: 6%; right: 6%; top: 16px; border-top: 2px dashed var(--line); }
+  .packet {
+    position: absolute; top: 4px; left: 16%; transform: translateX(-50%); padding: 3px 10px; border-radius: 99px;
+    font-size: .76rem; font-family: ui-monospace, Consolas, monospace; background: var(--accent); color: #fff; white-space: nowrap;
+    opacity: 0; transition: left 1s ease-in-out, opacity .3s ease;
+  }
+  .packet.back { background: var(--ok); }
+
+  /* google translate page mock */
+  .gt { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 640px) { .gt { grid-template-columns: 1fr; } }
+  .gt .box { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 10px 12px; min-height: 74px; font-size: .92rem; transition: border-color .3s ease; }
+  .gt .box small { display: block; color: var(--muted); font-size: .75rem; margin-bottom: 4px; font-family: ui-monospace, Consolas, monospace; }
+  .gt .box.hl { border-color: var(--accent); }
+  .gt .box.done { border-color: var(--ok); }
+  .gt-note { font-size: .88rem; color: var(--muted); margin-top: 8px; min-height: 1.5em; }
+
+  /* tab choice */
+  .wins { display: grid; gap: 10px; margin-top: 12px; }
+  .win { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
+  .win .wt { font-size: .8rem; color: var(--muted); margin-bottom: 6px; }
+  .win .tabs { margin-left: 0; flex-wrap: wrap; }
+  .win .tab { border-bottom: 1px solid var(--line); border-radius: 7px; font-size: .78rem; }
+  .win .tab.gtab { color: var(--text); }
+  .win .tab.pick { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+
+  /* popup layout sketch */
+  .lay { position: relative; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); height: 150px; margin-top: 12px; overflow: hidden; }
+  .lay .s { position: absolute; left: 40px; top: 30px; width: 300px; height: 22px; background: var(--select); border-radius: 3px; font-size: .8rem; padding: 2px 6px; }
+  .lay .p { position: absolute; left: 40px; top: 60px; width: 300px; height: 56px; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); background: var(--surface); font-size: .8rem; padding: 6px 10px; }
+  .lay .p2 { left: auto; right: 12px; top: 60px; width: 240px; }
+  .lay .s2 { left: auto; right: 12px; width: 90px; }
+  .lay .edge { position: absolute; right: 0; top: 0; bottom: 0; border-right: 3px dashed var(--bad); }
+
+  /* tree */
+  pre.tree { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: .82rem; overflow-x: auto; line-height: 1.5; }
+  table.t { width: 100%; border-collapse: collapse; font-size: .92rem; margin-top: 10px; }
+  table.t th, table.t td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.t th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+  .q-open { font-size: 1rem; }
+</style>
+</head>
+<body data-change="add-selection-translate-popup" data-artifact="design" data-source="openspec/changes/add-selection-translate-popup/design.md">
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <span class="name" id="sv-name"></span>
+    <div class="progress" aria-hidden="true"><span id="sv-progress-bar"></span></div>
+    <span class="progress-label" id="sv-progress-label"></span>
+    <a class="jump" href="#sv-confirm-all">Tới phần xác nhận ↓</a>
+  </div>
+</div>
+
+<main>
+  <header class="hero">
+    <span class="badge">Bản nháp · chờ bạn xác nhận</span>
+    <h1>Extension làm việc ra sao: ba phần, tin nhắn qua service worker, gõ thẳng vào trang Google Translate</h1>
+    <p class="lead">Design trả lời câu hỏi "làm thế nào" cho change <code>add-selection-translate-popup</code>. Lý do và phạm vi nằm ở <code>proposal.md</code>; hành vi bắt buộc nằm ở hai spec <code>selection-translation</code> và <code>translation-provider</code>.</p>
+  </header>
+
+  <!-- 1. Context -->
+  <section class="reveal" id="context">
+    <div class="eyebrow">1 · Bối cảnh</div>
+    <h2>Xuất phát điểm và các ràng buộc</h2>
+    <p class="sub">Repo chưa có code extension; change này tạo mới từ đầu. Những ràng buộc dưới đây quyết định cách làm.</p>
+    <div class="grid-3">
+      <div class="card"><span class="icon">🧩</span><h3>Manifest V3</h3><p>Chrome và Edge bản desktop. Script nền là service worker, trình duyệt có thể tắt nó khi rảnh, nên nó không giữ được bộ đếm hay trạng thái cần sống lâu.</p></div>
+      <div class="card"><span class="icon">📮</span><h3>Không nói trực tiếp</h3><p>Content script ở các tab khác nhau không nói chuyện trực tiếp được. Mọi tin nhắn giữa trang web và trang Google Translate đều đi qua service worker.</p></div>
+      <div class="card"><span class="icon">🔍</span><h3>Trang Google không có cam kết</h3><p>Trang Google Translate không có hợp đồng công khai. Các số đo bên dưới lấy trên <code>translate.google.com.vn</code> lúc explore; extension dùng <code>translate.google.com</code>, nên sẽ đo lại ở đó trước.</p></div>
+    </div>
+    <h3 style="margin:22px 0 4px">Số đo trên trang Google Translate</h3>
+    <ul class="facts">
+      <li>Trang có một <code>&lt;textarea&gt;</code> nguồn; với <code>hl=en</code>, <code>aria-label</code> của nó là <code>Source text</code>.</li>
+      <li>Bản dịch là một <code>span</code> có thuộc tính <code>lang</code> bằng ngôn ngữ đích (ví dụ <code>span[lang="vi"]</code>).</li>
+      <li>Gán giá trị cho textarea rồi phát sự kiện <code>input</code> là trang dịch luôn, không tải lại; trang tự cập nhật tham số <code>text=</code> trên URL.</li>
+      <li>Sau khi gõ text mới, kết quả cũ vẫn hiện khoảng 300 ms; gõ lại đúng text cũ thì vùng kết quả không đổi gì.</li>
+      <li>Xóa textarea thì vùng kết quả trống sau khoảng 35–50 ms.</li>
+      <li>6/6 lần đo: chữ kết quả không đổi sau lần xuất hiện đầu tiên.</li>
+    </ul>
+    <div class="lat" aria-hidden="true">
+      <span class="wait">Google tự chờ ~320 ms</span>
+      <span class="net">request đi và về ~330–450 ms</span>
+      <span class="draw">~20</span>
+    </div>
+    <div class="lat-legend"><span>gõ text</span><span>tổng khoảng 0,65–0,8 giây</span><span>chữ hiện ra</span></div>
+    <p class="sub" style="margin-top:8px">Trang chờ khoảng 320 ms rồi mới gửi request dịch, dù phát sự kiện nào (<code>input</code>, <code>Enter</code>, <code>change</code>); request mất khoảng 330–450 ms; kết quả được vẽ khoảng 20 ms sau khi response về.</p>
+    <div class="confirm" data-id="ctx" data-label="Bối cảnh: ràng buộc MV3, tin nhắn qua service worker, số đo trang Google">
+      <div class="q">Phần bối cảnh và số đo đúng chưa?<small>Ràng buộc Manifest V3, việc phải đi qua service worker và các số đo trên trang Google Translate.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- 2. Goals / Non-Goals -->
+  <section class="reveal" id="goals">
+    <div class="eyebrow">2 · Mục tiêu / Ngoài phạm vi</div>
+    <h2>Design này làm gì và cố ý không làm gì</h2>
+    <div class="scope">
+      <div class="in">
+        <h3>Mục tiêu</h3>
+        <ul>
+          <li>Một đường tin nhắn rõ ràng: content script trang web → service worker → content script Google Translate, rồi quay về.</li>
+          <li>Cách dịch nằm sau một giao diện duy nhất, để thêm cách khác trong service worker mà không đụng code trang web.</li>
+          <li>Ngôn ngữ nguồn và đích là tham số ở mọi nơi, mặc định duy nhất là <code>auto</code> → <code>vi</code>, để sau này thêm ngôn ngữ đích khác.</li>
+          <li>Popup mà CSS của trang không ảnh hưởng được.</li>
+          <li>Logic test được không cần trình duyệt: bố cục popup, yêu cầu mới nhất thắng, hết giờ, chọn tab, và thao tác trên trang Google Translate với một bản HTML mô phỏng.</li>
+        </ul>
+      </div>
+      <div class="out">
+        <h3>Ngoài phạm vi</h3>
+        <ul>
+          <li>Tự phục hồi tab Google Translate bị hỏng (tiêm script vào tab mở trước khi cài, tải lại tab bị giải phóng hoặc đóng băng, tải lại tab khi Retry). Lỗi hiện ra kèm Retry.</li>
+          <li>Ngăn trình duyệt giải phóng (discard) tab Google Translate.</li>
+          <li>Giới hạn thời gian riêng trong tab Google Translate; chỉ có giới hạn 10 giây ở trang web.</li>
+          <li>Dự phòng tải bản dịch qua URL khi trang chậm.</li>
+          <li>Cache bản dịch.</li>
+          <li>Đọc response mạng của Google để biết kết quả.</li>
+          <li>Mở hoặc chuẩn bị tab Google Translate trước lần bấm phím tắt đầu tiên.</li>
+          <li>Dịch ngay khi người dùng bôi đen, trước khi bấm phím tắt.</li>
+          <li>Selection nằm trong iframe.</li>
+          <li>Test end-to-end trên trình duyệt.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="confirm" data-id="goals" data-label="Mục tiêu và danh sách ngoài phạm vi của design">
+      <div class="q">Mục tiêu và phần ngoài phạm vi đúng chưa?<small>5 mục tiêu và 10 mục cố ý không làm trong change này.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- 3. Decisions -->
+  <section class="reveal" id="decisions">
+    <div class="eyebrow">3 · Quyết định</div>
+    <h2>Tám quyết định kỹ thuật</h2>
+    <p class="sub">Mỗi quyết định gồm: chọn gì, đã cân nhắc những cách nào khác, vì sao chọn cách này.</p>
+
+    <!-- D1 -->
+    <div class="dec" id="d1">
+      <h3><span class="num">1</span>Ba phần và đường đi của tin nhắn</h3>
+      <p>Ba phần, mỗi phần một việc. Bấm "Tự chạy" hoặc đi từng bước để xem tin nhắn đi qua:</p>
+      <div class="lanes">
+        <div class="lane" data-l="0"><h4>Tab trang web</h4><p><code>content/page</code></p>
+          <ul><li data-s="1">Đọc selection; trống thì dừng</li><li data-s="1">Hiện <code>Translating...</code>, id = n, bắt đầu đếm 10 s</li><li data-s="8">id khác n hoặc đã hết giờ → bỏ qua; ngược lại hiện bản dịch hoặc lỗi</li></ul></div>
+        <div class="lane" data-l="1"><h4>Service worker</h4><p><code>background</code></p>
+          <ul><li data-s="0"><code>chrome.commands.onCommand</code></li><li data-s="3"><code>provider.translate(...)</code>: tìm / mở / chuẩn bị tab</li></ul></div>
+        <div class="lane" data-l="2"><h4>Tab Google Translate</h4><p><code>content/google-translate</code></p>
+          <ul><li data-s="5">Xóa, gõ, chờ chữ</li></ul></div>
+      </div>
+      <div class="track"><span class="packet" id="pk"></span></div>
+      <div id="flowCtl"></div>
+      <ul>
+        <li>Phím tắt là một mục <code>commands</code> trong manifest, mặc định <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>, trình duyệt cho người dùng đổi. Service worker chuyển lệnh tới tab đang mở; content script trang web đọc selection, vì chỉ trang mới thấy được selection và đo được vị trí của nó.</li>
+        <li>Content script trang web chỉ chạy ở frame trên cùng (<code>all_frames: false</code>). Ở những trang content script không chạy được (trang của trình duyệt, cửa hàng extension, trình xem PDF), phím tắt không làm gì.</li>
+      </ul>
+      <div class="alt"><b>Đã cân nhắc:</b> đọc selection trong service worker bằng <code>scripting.executeScript</code> (cần thêm quyền, mà vẫn cần script trang để vẽ popup); chạy trong mọi frame (tạm thời ngoài phạm vi).</div>
+      <div class="confirm" data-id="d1-flow" data-label="Quyết định 1: ba phần và đường đi tin nhắn, trang web đọc selection, chỉ frame trên cùng">
+        <div class="q">Quyết định 1 ổn chưa?<small>Ba phần, đường đi tin nhắn, trang web đọc selection, chỉ chạy ở frame trên cùng.</small></div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+
+    <!-- D2 -->
+    <div class="dec" id="d2">
+      <h3><span class="num">2</span>Tin nhắn một lần, có trả lời</h3>
+      <p>Mọi chặng đều dùng tin nhắn một lần: trang web gọi <code>chrome.runtime.sendMessage</code>, service worker gọi <code>chrome.tabs.sendMessage</code>, mỗi bên trả lời qua <code>sendResponse</code>.</p>
+      <ul>
+        <li>Mỗi lần dịch là một câu hỏi và một câu trả lời, nên câu trả lời tự gắn với câu hỏi, không phải tự quản lý kết nối.</li>
+        <li>Nếu tab nhận bị đóng hoặc tải lại trước khi trả lời, lời gọi báo lỗi, và bên gửi báo đó là thất bại.</li>
+      </ul>
+      <div class="alt"><b>Đã cân nhắc:</b> kết nối lâu dài <code>runtime.connect</code> (chỉ cần khi gửi nhiều tin liên tục hoặc theo dõi ngắt kết nối, lại phải mở lại mỗi khi service worker bị tắt hay tab tải lại); sự kiện thay đổi của <code>chrome.storage</code> (chậm hơn, không biết câu trả lời thuộc yêu cầu nào); <code>BroadcastChannel</code> / <code>postMessage</code> (không chạy được giữa hai origin khác nhau).</div>
+      <div class="confirm" data-id="d2-messages" data-label="Quyết định 2: tin nhắn một lần, có trả lời, ở mọi chặng">
+        <div class="q">Quyết định 2 ổn chưa?</div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+
+    <!-- D3 -->
+    <div class="dec" id="d3">
+      <h3><span class="num">3</span>Yêu cầu mới nhất thắng, bộ đếm nằm ở trang web</h3>
+      <ul>
+        <li>Content script trang web đánh <code>id</code> tăng dần cho mỗi yêu cầu và nhớ id hiện tại. Câu trả lời có <code>id</code> không phải id hiện tại, hoặc về sau khi yêu cầu hiện tại đã hết giờ, bị bỏ qua.</li>
+        <li>Bộ đếm 10 giây bắt đầu khi bấm phím tắt và chạy trong content script trang web, vốn sống suốt lúc popup hiện. Service worker có thể bị tắt bất cứ lúc nào nên không giữ bộ đếm. Bộ đếm chỉ chạy trong code: popup không hiện số đếm, chỉ hiện <code>Translating...</code> cho tới khi có bản dịch, có lỗi hoặc hết giờ.</li>
+        <li><code>Retry</code> gửi một yêu cầu mới, với <code>id</code> mới, cho cùng đoạn text.</li>
+        <li>Tab Google Translate xử lý từng yêu cầu một, vì trang chỉ có một ô nhập. Khi yêu cầu mới tới, nó thôi chờ yêu cầu cũ và trả lời yêu cầu cũ là <code>superseded</code>.</li>
+      </ul>
+      <div class="confirm" data-id="d3-newest" data-label="Quyết định 3: id tăng dần, bộ đếm 10 giây ở trang web, Retry là yêu cầu mới, tab Google Translate xử lý từng yêu cầu">
+        <div class="q">Quyết định 3 ổn chưa?</div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+
+    <!-- D4 -->
+    <div class="dec" id="d4">
+      <h3><span class="num">4</span>Gõ vào trang Google Translate đang mở</h3>
+      <p>Content script Google Translate dịch bằng cách sửa trang đang mở, không tải URL mới mỗi lần:</p>
+      <div class="gt">
+        <div class="box" id="gtIn"><small>textarea[aria-label="Source text"]</small><span id="gtInText"></span></div>
+        <div class="box" id="gtOut"><small>span[lang=&lt;target&gt;]</small><span id="gtOutText"></span></div>
+      </div>
+      <div class="gt-note" id="gtNote"></div>
+      <div id="gtCtl"></div>
+      <ol>
+        <li>Xóa textarea, phát <code>input</code>; chờ tới khi <code>span</code> kết quả trống.</li>
+        <li>Gán text vào textarea, phát <code>input</code>.</li>
+        <li>Theo dõi vùng kết quả bằng <code>MutationObserver</code>; coi là xong ngay khi <code>span[lang=&lt;target&gt;]</code> có chữ lần đầu. Không chờ thêm cho ổn định.</li>
+      </ol>
+      <p>Xóa trước là điều làm kết quả không thể nhầm: vùng kết quả đang trống thì chỉ có thể được lấp bằng bản dịch mới, nên kết quả cũ (còn hiện khoảng 300 ms) không bao giờ bị đọc nhầm, và dịch lại cùng một đoạn vẫn có thay đổi để theo dõi. <code>MutationObserver</code> không bị chậm khi trình duyệt hãm bộ hẹn giờ ở tab nền.</p>
+      <p>Mọi selector (<code>textarea[aria-label="Source text"]</code>, <code>span[lang=...]</code> của kết quả) nằm trong một module, nên khi Google đổi trang chỉ phải sửa một chỗ. Không tìm thấy textarea hoặc vùng kết quả thì trả lời <code>page-unavailable</code>.</p>
+      <div class="alt"><b>Đã cân nhắc:</b> tải <code>...&amp;text=&lt;text&gt;</code> cho mỗi lần dịch (dễ ghép kết quả với yêu cầu hơn, nhưng tải lại trang mỗi lần, khoảng 1–2 s); chỉ coi là xong khi kết quả ngừng đổi trong một khoảng ngắn (đo thấy kết quả không đổi sau lần đầu, nên chỉ thêm độ trễ); nhận biết xong qua response mạng của trang (nhanh hơn khoảng 20 ms, nhưng phải tiêm code vào chính trang và đọc định dạng <code>batchexecute</code> không có tài liệu của Google).</div>
+      <div class="confirm" data-id="d4-type" data-label="Quyết định 4: xóa trước rồi gõ, xong khi có chữ lần đầu, selector gom một module">
+        <div class="q">Quyết định 4 ổn chưa?</div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+
+    <!-- D5 -->
+    <div class="dec" id="d5">
+      <h3><span class="num">5</span>Chọn và chuẩn bị tab Google Translate</h3>
+      <p>Trước mỗi lần dịch, service worker:</p>
+      <ol>
+        <li>Tìm các tab đang mở trên <code>https://translate.google.com/*</code>, kể cả tab người dùng tự mở. Tab trên tên miền Google Translate khác, ví dụ <code>translate.google.com.vn</code>, không được tính.</li>
+        <li>Chọn tab đầu tiên: cửa sổ theo thứ tự được mở (<code>windowId</code> nhỏ nhất trước), trong mỗi cửa sổ lấy tab bên trái nhất (<code>index</code> nhỏ nhất). Lựa chọn này cố định, không phụ thuộc cửa sổ nào đang được chọn.</li>
+        <li>Không có tab nào thì mở <code>https://translate.google.com/?hl=en&amp;sl=&lt;source&gt;&amp;tl=&lt;target&gt;&amp;op=translate</code> với <code>active: false</code>, rồi chờ tab tải xong.</li>
+        <li>URL của tab được chọn không khớp trạng thái đó (<code>hl</code>, <code>sl</code>, <code>tl</code>, <code>op</code>; bỏ qua tham số <code>text</code>) thì chuyển tab sang URL đó một lần và chờ tải xong. Ép <code>hl=en</code> để nhãn trên trang, và vì vậy các selector, giống nhau với mọi người dùng.</li>
+        <li>Gửi tin nhắn <code>gt-translate</code>.</li>
+      </ol>
+      <div class="wins">
+        <div class="win"><div class="wt">Cửa sổ mở sớm nhất (windowId nhỏ nhất)</div><div class="tabs"><span class="tab">Tin tức</span><span class="tab gtab pick">Google Translate ✓ được chọn</span><span class="tab gtab">Google Translate</span></div></div>
+        <div class="win"><div class="wt">Cửa sổ mở sau (đang được chọn)</div><div class="tabs"><span class="tab gtab">Google Translate</span><span class="tab">Email</span></div></div>
+      </div>
+      <p>Những lần dịch sau với cùng ngôn ngữ thấy tab đã đúng trạng thái nên bỏ qua bước chuyển URL. Một ngôn ngữ đích khác chỉ là một trạng thái khác, do cùng bước 4 xử lý.</p>
+      <div class="alt"><b>Đã cân nhắc:</b> cửa sổ đang được chọn xét trước (tab được dùng sẽ đổi khi người dùng chuyển cửa sổ); chỉ dùng tab do extension mở (spec tính cả tab người dùng tự mở); tính thêm tab trên <code>translate.google.com.vn</code> hoặc các tên miền quốc gia khác của Google Translate (thêm tên miền vào manifest và content script mà không được lợi gì; trình duyệt không có ký tự đại diện cho phần đuôi tên miền, nên mọi tên miền quốc gia là khoảng 190 mục).</div>
+      <div class="confirm" data-id="d5-tab" data-label="Quyết định 5: chọn tab theo windowId rồi index, mở tab nền nếu chưa có, chuyển URL một lần nếu sai trạng thái">
+        <div class="q">Quyết định 5 ổn chưa?</div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+      <div class="confirm" data-id="d5-host-com" data-label="Chỉ dùng tab trên translate.google.com, không tính translate.google.com.vn">
+        <div class="q">Chỉ dùng tab trên <code>translate.google.com</code>?<small>Tab trên <code>translate.google.com.vn</code> hay tên miền quốc gia khác không được tính.</small></div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+
+    <!-- D6 -->
+    <div class="dec" id="d6">
+      <h3><span class="num">6</span>Cách dịch thay được</h3>
+<pre class="code">interface TranslationProvider {
+  translate(req: { text: string; source: string; target: string }): Promise&lt;TranslateResult&gt;;
+}
+
+enum TranslateError {
+  PageUnavailable = "page-unavailable",
+  Superseded = "superseded",
+  NoResult = "no-result",
+}
+
+type TranslateResult =
+  | { ok: true; text: string }
+  | { ok: false; error: TranslateError };</pre>
+      <ul>
+        <li><code>TranslateError.PageUnavailable</code>: không mở hoặc không dùng được trang dịch (không tạo hay không tới được tab, trang không tải xong, không tìm thấy phần tử trên trang).</li>
+        <li><code>TranslateError.Superseded</code>: đã có yêu cầu mới hơn thay thế; trang web không bao giờ hiện lỗi này.</li>
+        <li><code>TranslateError.NoResult</code>: tới được trang nhưng trang không trả bản dịch.</li>
+      </ul>
+      <p>Mã lỗi không được viết thành chuỗi trần ở bất kỳ đâu: enum chuỗi <code>TranslateError</code> được định nghĩa một lần trong code dùng chung, và mọi phần đều gửi, so sánh và đổi lỗi qua nó. Giá trị chuỗi giúp tin nhắn giữa các phần dễ đọc.</p>
+      <p>Service worker giữ các cách dịch; trong change này chỉ có một: cách dùng trang Google Translate (quyết định 4 và 5). Content script trang web chỉ thấy <code>TranslateResult</code> và không biết cách dịch nào tạo ra nó, nên sau này thêm cách dịch kiểu endpoint hay API không làm đổi popup. Việc hết 10 giây do content script trang web tự quyết, nên không phải lỗi của cách dịch.</p>
+      <p>Popup đổi kết quả thành câu tiếng Anh ngắn qua một bảng duy nhất, đặt trong cùng module dùng chung, từ mỗi <code>TranslateError</code> (và lý do hết giờ của trang) sang câu báo, ví dụ <code>Could not open the translation page.</code>, <code>No translation was returned.</code>, và với hết giờ là <code>Translation timed out.</code></p>
+      <p>Ngôn ngữ: <code>source</code> mặc định <code>auto</code>, <code>target</code> mặc định <code>vi</code>, định nghĩa trong một module dùng chung, kèm bảng đối chiếu từ ngôn ngữ đích sang giá trị thuộc tính <code>lang</code> của <code>span</code> kết quả, vì với vài ngôn ngữ giá trị đó có thể khác mã trên URL.</p>
+      <div class="confirm" data-id="d6-provider" data-label="Quyết định 6: giao diện TranslationProvider, 3 mã lỗi, ngôn ngữ mặc định auto → vi trong module dùng chung">
+        <div class="q">Quyết định 6 ổn chưa?</div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+      <div class="confirm" data-id="d6-messages-text" data-label="Câu báo lỗi tiếng Anh trên popup: Could not open the translation page. / No translation was returned. / Translation timed out.">
+        <div class="q">Ba câu báo lỗi tiếng Anh này được chưa?<small><code>Could not open the translation page.</code> · <code>No translation was returned.</code> · <code>Translation timed out.</code></small></div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+
+    <!-- D7 -->
+    <div class="dec" id="d7">
+      <h3><span class="num">7</span>Vẽ popup</h3>
+      <ul>
+        <li>Một phần tử gốc gắn vào tài liệu, có Shadow DOM chế độ <code>closed</code>, để CSS của trang không chạm tới popup và CSS của popup không lọt ra trang.</li>
+        <li>Đặt bằng <code>position: absolute</code> theo tọa độ tài liệu, ngay dưới khung bao của selection, nên popup cuộn theo trang.</li>
+        <li>Độ rộng bằng độ rộng selection, tối thiểu 240 px. Nếu tràn mép phải màn hình thì dịch sang trái cho vừa.</li>
+        <li>Đóng khi click ra ngoài phần tử gốc hoặc bấm <kbd>Esc</kbd>.</li>
+        <li>Vị trí và độ rộng được tính bằng một hàm thuần từ khung bao selection và kích thước màn hình, nên test được.</li>
+      </ul>
+      <div class="grid-2">
+        <div class="lay" aria-hidden="true"><div class="s">đoạn được chọn</div><div class="p">rộng bằng selection</div></div>
+        <div class="lay" aria-hidden="true"><div class="s s2">chọn ngắn</div><div class="p p2">tối thiểu 240 px, dịch trái cho vừa mép phải</div><div class="edge"></div></div>
+      </div>
+      <div class="confirm" data-id="d7-popup" data-label="Quyết định 7: Shadow DOM closed, position absolute dưới selection, rộng bằng selection tối thiểu 240 px, dịch trái khi tràn">
+        <div class="q">Quyết định 7 ổn chưa?</div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+
+    <!-- D8 -->
+    <div class="dec" id="d8">
+      <h3><span class="num">8</span>Build, cấu trúc thư mục và kiểm thử</h3>
+      <ul>
+        <li>TypeScript chế độ strict, kèm <code>@types/chrome</code>. Không dùng framework giao diện; popup là DOM thuần trong shadow root.</li>
+        <li>esbuild, chạy từ một <code>scripts/build.mjs</code> nhỏ, gói ba điểm vào (service worker, content script trang web, content script Google Translate) vào <code>dist/</code> và chép <code>manifest.json</code>. <code>tsc --noEmit</code> kiểm tra kiểu, vì esbuild không làm việc đó.</li>
+        <li>ESLint cùng typescript-eslint, thêm vào hook pre-commit lint-staged đang có, cạnh markdownlint.</li>
+        <li>Lệnh: <code>npm run build</code>, <code>npm run dev</code> (build lại khi sửa), <code>npm run typecheck</code>, <code>npm run lint</code>, <code>npm test</code>.</li>
+        <li><code>dist/</code> được gitignore. Build trong Dev Container; vì thư mục làm việc dùng chung với máy thật, nạp vào trình duyệt trên máy thật bằng "Load unpacked"; sau mỗi lần build thì reload extension bằng tay.</li>
+      </ul>
+<p>Mọi file đặt tên theo việc nó làm, kể cả file điểm vào; không có file <code>index.ts</code>, để mở nhiều file cùng lúc vẫn nhận ra.</p>
+<pre class="tree">src/
+  manifest.json
+  background/
+    service-worker.ts                  điểm vào: phím tắt -> tab đang mở; yêu cầu dịch -> cách dịch
+    translate-tab-finder.ts            chọn / mở / chuẩn bị tab Google Translate
+  content/
+    page/
+      page-content.ts                  điểm vào: selection, id yêu cầu hiện tại, đếm 10 s
+      popup-view.ts                    popup trong Shadow DOM, Retry, Esc, click ra ngoài
+      popup-layout.ts                  vị trí và độ rộng popup (hàm thuần)
+    google-translate/
+      google-translate-content.ts      điểm vào: nhận gt-translate, trả lời
+      google-translate-dom.ts          selector; xóa, gõ, chờ chữ đầu tiên
+  providers/
+    translation-provider.ts            TranslationProvider, TranslateResult
+    google-translate-page-provider.ts  cách dịch của quyết định 4 và 5
+  shared/
+    messages.ts                        kiểu tin nhắn giữa các phần
+    languages.ts                       ngôn ngữ mặc định, bảng đối chiếu lang
+    translate-errors.ts                enum TranslateError, câu báo lỗi của popup
+tests/
+  unit/                                cùng cấu trúc với src/, ví dụ unit/content/page/popup-layout.test.ts
+  fixtures/
+    google-translate-page.html         HTML mô phỏng trang Google Translate
+  manual-checklist.md                  các bước kiểm tra trên Chrome và Edge thật
+scripts/build.mjs
+dist/                                  kết quả build (gitignore)</pre>
+      <p>Test tách riêng khỏi code, trong <code>tests/</code>: Vitest chỉ tìm ở đó, và build chỉ gói <code>src/</code>.</p>
+      <table class="t">
+        <tr><th>Loại</th><th>Kiểm tra</th></tr>
+        <tr><td>Unit test, Vitest + happy-dom</td><td><code>popup-layout.ts</code> (độ rộng theo selection, độ rộng tối thiểu, giữ trong màn hình) · yêu cầu mới nhất thắng và hết 10 giây, dùng đồng hồ giả · <code>translate-tab-finder.ts</code> với danh sách tab giả (thứ tự cửa sổ, rồi thứ tự tab, kiểm tra trạng thái, tab trên <code>translate.google.com.vn</code> không được tính) · <code>google-translate-dom.ts</code> với bản HTML mô phỏng trang Google Translate (xóa rồi gõ, xong khi có chữ lần đầu, <code>superseded</code>)</td></tr>
+        <tr><td>Checklist kiểm tra tay (<code>tests/manual-checklist.md</code>) trên Chrome và Edge thật</td><td>Mọi scenario trong spec · tab Google Translate ở nền, ở cửa sổ khác và ở cửa sổ thu nhỏ · một đoạn văn dài · tab người dùng tự mở đang đặt ngôn ngữ đích khác</td></tr>
+      </table>
+      <div class="alt"><b>Đã cân nhắc:</b> Vite với plugin CRX (tự reload, nhưng nhiều phụ thuộc hơn và để plugin bên thứ ba quyết định cách đóng gói); test end-to-end bằng Playwright ngay bây giờ (phụ thuộc trang Google thật, vỡ khi trang đổi).</div>
+      <div class="confirm" data-id="d8-build" data-label="Quyết định 8: TypeScript + esbuild, ESLint trong pre-commit, cấu trúc src/, Vitest + checklist tay">
+        <div class="q">Quyết định 8 ổn chưa?</div>
+        <div class="opts"></div>
+        <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Risks -->
+  <section class="reveal" id="risks">
+    <div class="eyebrow">4 · Rủi ro / Đánh đổi</div>
+    <h2>Điều có thể sai và cách đỡ</h2>
+    <div class="impact-list">
+      <div class="impact-item risk"><b>Google đổi cấu trúc trang</b><span>Mọi selector nằm trong một module; trong lúc chờ sửa, lỗi hiện kèm lý do và Retry.</span></div>
+      <div class="impact-item risk"><b>Trình duyệt hãm tab ẩn</b><span>Tab nền, cửa sổ thu nhỏ hoặc bị che, tab ẩn quá khoảng 5 phút. <code>MutationObserver</code> của ta không bị ảnh hưởng, nhưng bộ hẹn giờ của chính Google có thể bị trễ, thêm khoảng 1 s hoặc giữ kết quả tới khi tab hiện lại. → Đo việc này đầu tiên trên Chrome và Edge thật. Nếu Google không dịch khi tab ẩn thì xem lại cách dịch; giao diện cách dịch giữ thay đổi đó tách khỏi popup.</span></div>
+      <div class="impact-item risk"><b>Extension sửa tab người dùng tự mở</b><span>Thay text trong đó, và chuyển URL một lần nếu tên miền, ngôn ngữ hoặc chế độ khác. → Đã chấp nhận trong spec (tính cả tab người dùng tự mở).</span></div>
+      <div class="impact-item risk"><b>Tab mở trước khi cài, cập nhật hoặc nạp lại extension</b><span>Tab đó không có content script. → Yêu cầu thất bại, hiện lý do và Retry; chạy lại được khi tab tải lại (kể cả lần chuyển URL khi trạng thái khác). Tự tiêm script không thuộc change này.</span></div>
+      <div class="impact-item risk"><b>Tab bị trình duyệt giải phóng hoặc đóng băng</b><span>Yêu cầu thất bại hoặc hết giờ, hiện Retry. Không tự phục hồi trong change này.</span></div>
+      <div class="impact-item risk"><b>Google hiện kiểm tra "unusual traffic" hoặc captcha</b><span>Không có phần tử trên trang hoặc không có kết quả, nên người dùng thấy lỗi hoặc hết giờ kèm Retry; không có câu báo riêng cho trường hợp này.</span></div>
+      <div class="impact-item risk"><b>Service worker bị tắt giữa chừng</b><span>Bộ đếm 10 giây ở trang web vẫn chạy và hiện Retry.</span></div>
+      <div class="impact-item risk"><b>Thứ tự cửa sổ dựa vào <code>windowId</code></b><span>Giả định <code>windowId</code> tăng theo thứ tự mở cửa sổ. → Đúng với Chrome và Edge hiện tại trong một phiên trình duyệt; có trong checklist kiểm tra tay.</span></div>
+      <div class="impact-item risk"><b>Selection sát đáy màn hình</b><span>Popup nằm dưới vùng đang thấy. → Spec đặt popup dưới selection; người dùng cuộn xuống. Popup không lật lên trên.</span></div>
+      <div class="impact-item risk"><b>Số đo lấy trên tên miền khác</b><span>Các số đo ở phần Bối cảnh lấy trên <code>translate.google.com.vn</code>, không phải <code>translate.google.com</code>. → Đo lại selector và thời gian trên <code>translate.google.com</code> trước khi dựa vào chúng.</span></div>
+      <div class="impact-item risk"><b>Chờ vùng kết quả trống trước khi gõ</b><span>Thêm khoảng 35–50 ms. → Chấp nhận, vì nhờ vậy kết quả không thể nhầm.</span></div>
+    </div>
+    <div class="confirm" data-id="risks" data-label="Chấp nhận các rủi ro và cách đỡ trong design">
+      <div class="q">Chấp nhận các rủi ro và cách đỡ này?<small>11 rủi ro, phần lớn được đỡ bằng thông báo lỗi kèm Retry.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- 5. Migration -->
+  <section class="reveal" id="migration">
+    <div class="eyebrow">5 · Kế hoạch triển khai</div>
+    <h2>Không có gì phải chuyển đổi</h2>
+    <p class="sub">Đây là phiên bản đầu của một extension mới. Cài bằng "Load unpacked" từ <code>dist/</code>, gỡ ở trang quản lý extension của trình duyệt.</p>
+    <div class="confirm" data-id="migration" data-label="Kế hoạch triển khai: không cần chuyển đổi, cài bằng Load unpacked">
+      <div class="q">Phần triển khai đúng chưa?</div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <!-- 6. Open questions -->
+  <section class="reveal" id="open">
+    <div class="eyebrow">6 · Câu hỏi mở</div>
+    <h2>Hai điều sẽ trả lời lúc làm</h2>
+    <p class="sub">Trả lời sau được mà không đổi spec, cách làm hay cách chia việc. Nếu bạn đã biết câu trả lời, ghi vào ô ghi chú.</p>
+    <div class="confirm" data-id="open-error" data-label="Câu hỏi mở: trang Google báo không dịch được như thế nào">
+      <div class="q q-open">Trang Google Translate báo không dịch được bằng cách nào?<small>Trong vùng kết quả có một biểu tượng lỗi đang ẩn. Câu trả lời quyết định khi nào content script Google Translate trả <code>no-result</code>, thay vì chờ tới khi hết 10 giây.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+    <div class="confirm" data-id="open-long" data-label="Câu hỏi mở: đoạn văn dài có về từng phần không">
+      <div class="q q-open">Đoạn văn dài có được trả về từng phần, khiến "xong khi có chữ lần đầu" chỉ lấy được một phần không?<small>Kiểm tra lúc làm; nếu có, điều kiện "xong" được chỉnh bên trong <code>google-translate-dom.ts</code>.</small></div>
+      <div class="opts"></div>
+      <textarea placeholder="Ghi chú hoặc phần cần sửa..."></textarea>
+    </div>
+  </section>
+
+  <section class="reveal" id="sv-confirm-all">
+    <div class="eyebrow">Tổng hợp xác nhận</div>
+    <h2>Kết quả xác nhận của bạn</h2>
+    <p class="sub">Lựa chọn được lưu trong trình duyệt này. Xác nhận xong, bấm <b>Copy kết quả</b> rồi dán vào chat với Claude để đồng bộ về file Markdown.</p>
+    <div id="sv-summary"></div>
+    <textarea id="sv-export" readonly></textarea>
+    <div class="actions">
+      <button class="primary" id="sv-copy">📋 Copy kết quả</button>
+      <button id="sv-reset">Xóa tất cả lựa chọn</button>
+      <span class="toast" id="sv-toast">Đã copy!</span>
+    </div>
+  </section>
+
+  <footer>Trang này chỉ để đọc và xác nhận. Nguồn chính thức là <code id="sv-source"></code>.</footer>
+</main>
+
+<script>
+  /* ===== spec-visualize base JS ===== */
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+  const SV_PAGE = document.body.dataset;
+
+  /* Reveal sections on scroll. */
+  (() => {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { threshold: 0.08 });
+    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+  })();
+
+  /*
+   * Step controller for any animation made of steps.
+   * steps: [{ label, ms, apply(animate) }]. Each apply() sets the WHOLE scene for its step,
+   * so a step can be shown directly (manual jump) or in sequence (autoplay).
+   * Manual controls (restart / prev / next / dots) pause autoplay; "Tự chạy" resumes from the current step.
+   */
+  function makeStepper(el, steps, { loop = true } = {}) {
+    let i = 0, playing = false, timer = null;
+    el.classList.add("stepper");
+    el.innerHTML =
+      '<button type="button" data-a="restart" title="Về bước đầu">↺</button>' +
+      '<button type="button" data-a="prev" title="Bước trước">◀ Trước</button>' +
+      '<button type="button" data-a="play" class="play"></button>' +
+      '<button type="button" data-a="next" title="Bước sau">Sau ▶</button>' +
+      '<span class="dots"></span>' +
+      '<span class="label" aria-live="polite"></span>';
+    const dots = el.querySelector(".dots");
+    const label = el.querySelector(".label");
+    const playBtn = el.querySelector(".play");
+    steps.forEach((s, n) => {
+      const d = document.createElement("button");
+      d.type = "button";
+      d.title = "Bước " + (n + 1) + ": " + s.label;
+      d.onclick = () => { pause(); go(n); };
+      dots.append(d);
+    });
+    function render() {
+      [...dots.children].forEach((d, n) => d.classList.toggle("on", n === i));
+      label.textContent = "Bước " + (i + 1) + "/" + steps.length + ": " + steps[i].label;
+      playBtn.textContent = playing ? "⏸ Dừng" : "▶ Tự chạy";
+    }
+    function go(n, animate = true) { i = n; steps[i].apply(animate); render(); }
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!playing) return;
+        if (i < steps.length - 1) go(i + 1);
+        else if (loop) go(0);
+        else { pause(); return; }
+        schedule();
+      }, steps[i].ms || 1800);
+    }
+    function play() { playing = true; render(); schedule(); }
+    function pause() { playing = false; clearTimeout(timer); render(); }
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-a]");
+      if (!b) return;
+      if (b.dataset.a === "play") { if (playing) pause(); else play(); return; }
+      pause();
+      if (b.dataset.a === "restart") go(0);
+      if (b.dataset.a === "prev") go(i > 0 ? i - 1 : steps.length - 1);
+      if (b.dataset.a === "next") go(i < steps.length - 1 ? i + 1 : 0);
+    });
+    go(0, !reduceMotion);
+    if (!reduceMotion) play();
+    return { go, pause };
+  }
+
+  /*
+   * Confirm boxes: <div class="confirm" data-id="..." data-label="..."> with .q, .opts, textarea.
+   * Choices are kept in localStorage (memory only where storage is blocked) and exported as text
+   * that /spec-visualize:sync-* reads.
+   */
+  (() => {
+    $("sv-name").textContent = SV_PAGE.change + " · " + SV_PAGE.artifact;
+    $("sv-source").textContent = SV_PAGE.source;
+    const KEY = "spec-visualize:" + SV_PAGE.change + ":" + SV_PAGE.source;
+    const store = {
+      get() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } },
+      set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* memory only */ } },
+      clear() { try { localStorage.removeItem(KEY); } catch { /* memory only */ } },
+    };
+    const saved = store.get();
+    const boxes = [...document.querySelectorAll(".confirm")];
+
+    boxes.forEach((box) => {
+      const id = box.dataset.id;
+      const opts = box.querySelector(".opts");
+      const ta = box.querySelector("textarea");
+      const okBtn = document.createElement("button");
+      okBtn.textContent = "✓ Đồng ý";
+      const editBtn = document.createElement("button");
+      editBtn.textContent = "✎ Cần sửa";
+      const noteBtn = document.createElement("button");
+      noteBtn.className = "note-toggle";
+      noteBtn.textContent = "+ Thêm ghi chú";
+      opts.append(okBtn, editBtn, noteBtn);
+
+      const st = saved[id] || { status: "", note: "" };
+      ta.value = st.note || "";
+      function paint() {
+        box.classList.toggle("ok", st.status === "ok");
+        box.classList.toggle("edit", st.status === "edit");
+        box.classList.toggle("has-note", !!st.note);
+        okBtn.classList.toggle("sel-ok", st.status === "ok");
+        editBtn.classList.toggle("sel-edit", st.status === "edit");
+        noteBtn.style.display = (st.status === "edit" || st.note) ? "none" : "";
+      }
+      function save() { saved[id] = st; store.set(saved); update(); }
+      okBtn.onclick = () => { st.status = st.status === "ok" ? "" : "ok"; paint(); save(); };
+      editBtn.onclick = () => { st.status = st.status === "edit" ? "" : "edit"; paint(); save(); if (st.status === "edit") ta.focus(); };
+      noteBtn.onclick = () => { box.classList.add("has-note"); noteBtn.style.display = "none"; ta.focus(); };
+      ta.oninput = () => { st.note = ta.value; save(); };
+      saved[id] = st;
+      paint();
+    });
+
+    function update() {
+      const total = boxes.length;
+      const done = boxes.filter((b) => (saved[b.dataset.id] || {}).status).length;
+      $("sv-progress-bar").style.width = (total ? done / total * 100 : 0) + "%";
+      $("sv-progress-label").textContent = done + "/" + total + " đã xác nhận";
+
+      const summary = $("sv-summary");
+      summary.innerHTML = "";
+      const lines = [
+        "spec-visualize confirm",
+        "change: " + SV_PAGE.change,
+        "artifact: " + SV_PAGE.artifact,
+        "source: " + SV_PAGE.source,
+        "",
+      ];
+      boxes.forEach((b) => {
+        const st = saved[b.dataset.id] || {};
+        const row = document.createElement("div");
+        row.className = "row";
+        const label = document.createElement("span");
+        label.textContent = b.dataset.label;
+        const tag = document.createElement("span");
+        tag.className = "st " + (st.status || "none");
+        tag.textContent = st.status === "ok" ? "Đồng ý" : st.status === "edit" ? "Cần sửa" : "Chưa chọn";
+        row.append(label, tag);
+        summary.append(row);
+
+        const mark = st.status === "ok" ? "[OK]" : st.status === "edit" ? "[SUA]" : "[ ? ]";
+        lines.push(mark + " " + b.dataset.label + " (" + b.dataset.id + ")");
+        if (st.note && st.note.trim()) lines.push("      Ghi chu: " + st.note.trim().replace(/\n/g, "\n      "));
+      });
+      $("sv-export").value = lines.join("\n");
+    }
+    update();
+
+    $("sv-copy").onclick = async () => {
+      const text = $("sv-export").value;
+      try { await navigator.clipboard.writeText(text); }
+      catch { $("sv-export").select(); document.execCommand("copy"); }
+      $("sv-toast").classList.add("on");
+      setTimeout(() => $("sv-toast").classList.remove("on"), 1600);
+    };
+    $("sv-reset").onclick = () => {
+      if (!confirm("Xóa tất cả lựa chọn và ghi chú?")) return;
+      store.clear();
+      location.reload();
+    };
+  })();
+</script>
+<script>
+  /* ===== page JS ===== */
+  /* ---------- Decision 1: message flow ---------- */
+  const lanes = [...document.querySelectorAll("#d1 .lane")];
+  const laneItems = [...document.querySelectorAll("#d1 .lane li")];
+  const pk = $("pk");
+  const POS = ["16%", "50%", "84%"];
+  function flowScene({ lane, step, from = null, to = null, msg = "", back = false }, animate) {
+    lanes.forEach((l, n) => l.classList.toggle("on", n === lane));
+    laneItems.forEach((li) => li.classList.toggle("on", Number(li.dataset.s) === step));
+    if (from === null) { pk.style.opacity = "0"; return; }
+    pk.textContent = msg;
+    pk.classList.toggle("back", back);
+    pk.style.transition = "none";
+    pk.style.left = POS[from];
+    pk.style.opacity = "1";
+    void pk.offsetWidth;
+    pk.style.transition = "";
+    if (animate) requestAnimationFrame(() => { pk.style.left = POS[to]; });
+    else pk.style.left = POS[to];
+  }
+  makeStepper($("flowCtl"), [
+    { label: "Bấm Alt+Shift+T: service worker gửi {type:\"shortcut\"} tới tab đang mở", ms: 2200, apply: (a) => flowScene({ lane: 1, step: 0, from: 1, to: 0, msg: '{type:"shortcut"}' }, a) },
+    { label: "Trang đọc selection (trống thì dừng), hiện Translating..., id = n, bắt đầu đếm 10 s", ms: 2400, apply: (a) => flowScene({ lane: 0, step: 1 }, a) },
+    { label: "Trang gửi yêu cầu dịch tới service worker", ms: 2200, apply: (a) => flowScene({ lane: 0, step: 2, from: 0, to: 1, msg: '{type:"translate", id, text, source, target}' }, a) },
+    { label: "Service worker gọi provider.translate: tìm / mở / chuẩn bị tab", ms: 2200, apply: (a) => flowScene({ lane: 1, step: 3 }, a) },
+    { label: "Service worker gửi yêu cầu tới tab Google Translate", ms: 2200, apply: (a) => flowScene({ lane: 1, step: 4, from: 1, to: 2, msg: '{type:"gt-translate", id, text, target}' }, a) },
+    { label: "Tab Google Translate xóa, gõ, chờ chữ", ms: 2200, apply: (a) => flowScene({ lane: 2, step: 5 }, a) },
+    { label: "Tab Google Translate trả bản dịch hoặc lỗi về service worker", ms: 2200, apply: (a) => flowScene({ lane: 2, step: 6, from: 2, to: 1, msg: "{id, ok, text} / {id, ok:false, error}", back: true }, a) },
+    { label: "Service worker chuyển câu trả lời về trang", ms: 2200, apply: (a) => flowScene({ lane: 1, step: 7, from: 1, to: 0, msg: "{id, ok, text} / {id, ok:false, error}", back: true }, a) },
+    { label: "Trang: id khác n hoặc đã hết giờ thì bỏ qua; ngược lại hiện bản dịch hoặc lỗi", ms: 2600, apply: (a) => flowScene({ lane: 0, step: 8 }, a) },
+  ]);
+
+  /* ---------- Decision 4: clear, then type ---------- */
+  const gtIn = $("gtIn"), gtOut = $("gtOut"), gtInText = $("gtInText"), gtOutText = $("gtOutText"), gtNote = $("gtNote");
+  function gtScene({ input, output, hlIn = false, hlOut = false, done = false, note }) {
+    gtInText.textContent = input;
+    gtOutText.textContent = output;
+    gtIn.classList.toggle("hl", hlIn);
+    gtOut.classList.toggle("hl", hlOut && !done);
+    gtOut.classList.toggle("done", done);
+    gtNote.textContent = note;
+  }
+  makeStepper($("gtCtl"), [
+    { label: "Đang hiện kết quả của lần dịch trước", ms: 1800, apply: () => gtScene({ input: "Good morning.", output: "Chào buổi sáng.", note: "Trang đang giữ kết quả cũ." }) },
+    { label: "Xóa textarea, phát input; chờ kết quả trống", ms: 1800, apply: () => gtScene({ input: "", output: "", hlIn: true, hlOut: true, note: "Vùng kết quả trống sau khoảng 35–50 ms." }) },
+    { label: "Gán text mới, phát input", ms: 2000, apply: () => gtScene({ input: "Where is the train station?", output: "", hlIn: true, hlOut: true, note: "Vùng kết quả vẫn trống: chưa thể đọc nhầm kết quả cũ." }) },
+    { label: "Span có chữ lần đầu, coi là xong ngay", ms: 2600, apply: () => gtScene({ input: "Where is the train station?", output: "Ga tàu ở đâu?", done: true, note: "MutationObserver thấy chữ đầu tiên, trả bản dịch ngay, không chờ thêm." }) },
+  ]);
+</script>
+</body>
+</html>
